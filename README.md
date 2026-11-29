@@ -1,0 +1,95 @@
+# THALASSA
+
+**Temperature & Heat Accuracy at Lakes And Seashores: Station Assessment**
+
+A research suite that tests how ERA5 (Open-Meteo, `era5_seamless`) represents
+heat at coastal weather stations worldwide, and how the ERA5 coastal correction
+of the Thermopoulos suite (HESTIA / PYROX / Klimatos) should be shaped per
+climate zone. Author: Koos de Boer.
+
+THALASSA **never changes the Thermopoulos suite**. It imports the suite's
+correction module (`era5_kustcorrectie.py`) read-only, so every number is the
+suite's own. Its end product is a parameter file with correction factors per
+zone (`thalassa_correctiefactoren.json`) and a research report in Dutch and
+English; the suite uses the factors only after the author approves.
+The Netherlands are outside the study's changes: there the correction stays as it is.
+
+
+## About the name
+
+*Thalassa* is the Greek word for "sea" and, in Greek mythology, the primordial
+goddess who was the sea itself; one classical dictionary calls her a
+personification of the Mediterranean. Greco-Roman mosaics show her as a woman
+half-submerged in the sea, half in the water and half on land, which is
+exactly the situation of an ERA5 coastal grid cell. In one of Aesop's fables
+the sea defends herself after a shipwreck: but for the winds, she says, she is
+by nature as calm and safe as the land. The coastal correction in this suite
+likewise depends on the wind: whether it blows from the sea or from the land.
+In another fable the rivers complain that the sea turns their sweet water salt;
+THALASSA treats inland lakes separately from the sea.
+
+Sources: theoi.com (Thalassa); Aesop, Fables (Perry 168, 412).
+
+## Requirements
+
+Python 3.10+, `numpy`, `pandas`, `scipy`, `matplotlib`, `global-land-mask`,
+`python-docx`, `Pillow` (see `requirements.txt`), and a copy of the
+Thermopoulos suite (version with the gradual 20–24 °C transition, commit 4c03733
+or later). Optional: `rasterio` for the Köppen map.
+
+Data you supply yourself:
+- the Köppen–Geiger map of Beck et al. (2023), 1991–2020, 0.1° GeoTIFF
+  (from gloh2o.org/koppen);
+- nothing else: NOAA, Open-Meteo and KNMI data are fetched by the scripts
+  (KNMI files can also be put by hand in `<werk>/knmi`).
+
+## Run order
+
+All steps write into one working folder (`thalassa_werk`, or `--werk`, or the
+`THALASSA_WERK` environment variable). `--suite` points to the Thermopoulos folder.
+
+| Step | Script | What | Network |
+|---|---|---|---|
+| 0 | `tests/test_thalassa.py` | end-to-end test with made-up data; checks the core against the suite | none |
+| 1 | `01_selectie.py --koppen <map.tif>` | objective station selection, fit/test split, world map | NOAA |
+| – | *freeze* | record the checksum of `selectie/thalassa_stations.csv` in `ANALYSIS_PLAN.md` | – |
+| 1b | `09_oude_data_omzetten.py` | bring in stations fetched earlier (phase 4, step 1) | none |
+| 2 | `02_ophalen.py` | ERA5 per station, resumable; stops at the Open-Meteo daily limit | Open-Meteo |
+| 3 | `03_toets.py` | frozen step-1 test (cross-check) and the current suite per zone | none |
+| 4 | `04_diagnose.py` | where the deviations come from (T_cel, T_land, land term, island term, spread) | none |
+| 5 | `05_fit.py` | form per zone on fit stations, judged on test stations; writes the parameter file | none |
+| 6 | `06_meren.py` | lake stations: suite mask against a mask with large lakes | none |
+| 7 | `07_knmi.py` | ERA5 against KNMI 1951–2025: spread, error behaviour A/B, GEV quantile mapping | KNMI, Open-Meteo |
+| 8 | `08_rapport.py` | report in Dutch and English (Word), from whatever results exist | none |
+
+Step 2 and 7 may need several days because of the Open-Meteo daily limit; just
+run them again the next day.
+
+## Layout
+
+```
+thalassa/            core package
+  config.py          settings (thalassa_config.json), suite import
+  noaa.py            NOAA station list and ISD-Lite (NODD locations)
+  geo.py             Köppen, zones, cold-coast boxes, lakes, distances
+  model.py           the suite's correction rebuilt with switchable choices
+  maten.py           measures and the decision rule
+  kaarten.py         world, regional and result maps
+  rapport.py         Word report (NL/EN)
+data/                Natural Earth lakes (public domain), stations used earlier
+tests/               end-to-end test
+ANALYSIS_PLAN.md     frozen plan: rules, measures, decisions
+```
+
+## Data storage
+
+Everything is plain CSV/JSON; no pickle files. Per station:
+`stations/station_<ICAO>.csv.gz` (per UTC hour: T_obs, T_cel, ghi, bewolking,
+wind10, windrichting and every land cell `T_land_<lat>_<lon>`) and
+`stations/cellen_<ICAO>.csv` (land cells: position, height, distance, damping D).
+
+## Licences and sources
+
+NOAA ISD (public), KNMI daily data (open data), Open-Meteo (CC BY 4.0, ERA5 by
+ECMWF/Copernicus), Natural Earth (public domain), Köppen–Geiger map of Beck et al.
+(2023, CC BY 4.0).
