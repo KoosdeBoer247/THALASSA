@@ -1,8 +1,4 @@
 3e1a4fd69daa443c92512893086e27894eca0a0471fcf676142615299c18d586  ./.gitignore
-3ed731b65d06150c138e2dadb0be0697550888a6b47eb8c45ecc9adba8b8e9bd  ./.pytest_cache/.gitignore
-37dc88ef9a0abeddbe81053a6dd8fdfb13afb613045ea1eb4a5c815a74a3bde4  ./.pytest_cache/CACHEDIR.TAG
-73fd6fccdd802c419a6b2d983d6c3173b7da97558ac4b589edec2dfe443db9ad  ./.pytest_cache/README.md
-4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945  ./.pytest_cache/v/cache/nodeids
 da11d5fec7b0546d89f4d354df62a849d22f126f8ad3260ab1bee930f236bb2e  ./01_selectie.py
 22acf092fc182ae2a8ccdc0808ab2065fd80fadda6325036b158aab4dd8db5ac  ./02_ophalen.py
 4c39d703a917496a510085d0dcc3f17f74803fdd5060fa75c6dddf1c842891bf  ./03_toets.py
