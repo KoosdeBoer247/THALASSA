@@ -151,6 +151,7 @@ def afstand_tot_water(globe, lat, lon, meren: Meren | None = None, straal_km=70.
     dl = straal_km / 111.0
     dlo = dl / max(math.cos(math.radians(lat)), 0.05)
     la = np.arange(lat - dl, lat + dl + stap / 2, stap)
+    la = la[(la >= -90.0) & (la <= 90.0)]  # stations near a pole: grid may not pass it
     lo = np.arange(lon - dlo, lon + dlo + stap / 2, stap / max(math.cos(math.radians(lat)), 0.05))
     LA, LO = np.meshgrid(la, lo, indexing="ij")
     LO = (LO + 180) % 360 - 180
