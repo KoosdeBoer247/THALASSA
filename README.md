@@ -7,9 +7,10 @@ heat at coastal weather stations worldwide, and how the ERA5 coastal correction
 of the Thermopoulos suite (HESTIA / PYROX / Klimatos) should be shaped per
 climate zone. Author: Koos de Boer.
 
-THALASSA **never changes the Thermopoulos suite**. It imports the suite's
+THALASSA **never changes the Thermopoulos suite**. It uses the suite's
 correction module (`era5_kustcorrectie.py`) read-only, so every number is the
-suite's own. Its end product is a parameter file with correction factors per
+suite's own. An unchanged copy of that module is included in `suite/`, so
+THALASSA runs on its own, without the rest of the suite. Its end product is a parameter file with correction factors per
 zone (`thalassa_correctiefactoren.json`) and a research report in Dutch and
 English; the suite uses the factors only after the author approves.
 The Netherlands are outside the study's changes: there the correction stays as it is.
@@ -33,25 +34,34 @@ Sources: theoi.com (Thalassa); Aesop, Fables (Perry 168, 412).
 ## Requirements
 
 Python 3.10+, `numpy`, `pandas`, `scipy`, `matplotlib`, `global-land-mask`,
-`python-docx`, `Pillow` (see `requirements.txt`), and a copy of the
-Thermopoulos suite (version with the gradual 20–24 °C transition, commit 4c03733
-or later). Optional: `rasterio` for the Köppen map.
+`python-docx`, `Pillow`, `rasterio` (see `requirements.txt`):
 
-Data you supply yourself:
-- the Köppen–Geiger map of Beck et al. (2023), 1991–2020, 0.1° GeoTIFF
-  (from gloh2o.org/koppen);
-- nothing else: NOAA, Open-Meteo and KNMI data are fetched by the scripts
-  (KNMI files can also be put by hand in `<werk>/knmi`).
+    pip install -r requirements.txt
+
+Everything else is included:
+- `suite/`: the two files THALASSA needs from the Thermopoulos suite
+  (`era5_kustcorrectie.py` and its parameter file, commit 4c03733, unchanged;
+  origin and checksums in `suite/BRON.md`);
+- `data/koppen_geiger_0p1.tif`: the Köppen–Geiger map of Beck et al. (2023),
+  1991–2020, 0.1° (from gloh2o.org/koppen, CC BY 4.0).
+
+NOAA, Open-Meteo and KNMI data are fetched by the scripts (KNMI files can also
+be put by hand in `<werk>/knmi`).
 
 ## Run order
 
 All steps write into one working folder (`thalassa_werk`, or `--werk`, or the
-`THALASSA_WERK` environment variable). `--suite` points to the Thermopoulos folder.
+`THALASSA_WERK` environment variable). No arguments are needed: the scripts use
+the included suite copy and Köppen map. `--suite <folder>` (or `THERMOPOULOS_SUITE`)
+only to test another copy of the suite; `--koppen <map.tif>` only for another map.
+
+In Spyder: open the script and press F5, or in the console
+`runfile('01_selectie.py', wdir='<THALASSA folder>')`.
 
 | Step | Script | What | Network |
 |---|---|---|---|
 | 0 | `tests/test_thalassa.py` | end-to-end test with made-up data; checks the core against the suite | none |
-| 1 | `01_selectie.py --koppen <map.tif>` | objective station selection, fit/test split, world map | NOAA |
+| 1 | `01_selectie.py` | objective station selection, fit/test split, world map | NOAA |
 | – | *freeze* | record the checksum of `selectie/thalassa_stations.csv` in `ANALYSIS_PLAN.md` | – |
 | 1b | `09_oude_data_omzetten.py` | bring in stations fetched earlier (phase 4, step 1) | none |
 | 2 | `02_ophalen.py` | ERA5 per station, resumable; stops at the Open-Meteo daily limit | Open-Meteo |
@@ -76,7 +86,8 @@ thalassa/            core package
   maten.py           measures and the decision rule
   kaarten.py         world, regional and result maps
   rapport.py         Word report (NL/EN)
-data/                Natural Earth lakes (public domain), stations used earlier
+suite/               unchanged copy of era5_kustcorrectie.py + params (see BRON.md)
+data/                Köppen map (Beck et al. 2023), Natural Earth lakes, stations used earlier
 tests/               end-to-end test
 ANALYSIS_PLAN.md     frozen plan: rules, measures, decisions
 ```

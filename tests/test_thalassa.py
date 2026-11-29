@@ -8,7 +8,7 @@ and a fake KNMI file. It runs steps 01 to 08 and checks:
   3. the selection respects the rules (zones, roles, block split).
 The numbers themselves mean nothing: the data are made up.
 
-Use:  python tests/test_thalassa.py --suite C:/pad/thermopoulos
+Use:  python tests/test_thalassa.py   (--suite <folder> only to use another copy of the suite)
 """
 from __future__ import annotations
 
@@ -152,9 +152,11 @@ def main():
     if st.empty:
         fouten.append("no stations selected")
     rol = st.rol.astype(str).str.split(" ").str[0]
-    for _, g in st[rol.isin(["fit", "toets"]) & st.rol.astype(str).str.len().lt(6)].groupby("blok"):
+    # the split is per zone (ANALYSIS_PLAN: "about half of each zone is test"; 05_fit fits per zone),
+    # so a block may be test in one zone and fit in another, but never both within one zone
+    for (zone, blok), g in st[rol.isin(["fit", "toets"]) & st.rol.astype(str).str.len().lt(6)].groupby(["zone", "blok"]):
         if g.rol.nunique() > 1:
-            fouten.append(f"block {g.blok.iloc[0]} split over fit and test")
+            fouten.append(f"block {blok} split over fit and test within zone {zone}")
     draai("02_ophalen.py")
     # 1. core against the suite itself, on the first station
     from thalassa import model

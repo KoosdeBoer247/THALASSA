@@ -26,8 +26,9 @@ Nothing is compared with ERA5 here: the selection uses geography and data
 availability only.
 
 Use:
-  python 01_selectie.py --suite C:/pad/thermopoulos --koppen koppen_geiger_0p1.tif
-  (add --offline to use only what is in the cache)
+  python 01_selectie.py
+  (uses the included suite copy and data/koppen_geiger_0p1.tif; --suite and
+  --koppen point elsewhere; add --offline to use only what is in the cache)
 Output in <werk>/selectie: thalassa_stations.csv, kaart_wereld.png,
 regional maps and selectie_verslag.txt.
 """
@@ -44,7 +45,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from thalassa import geo, kaarten, noaa  # noqa: E402
-from thalassa.config import CONFIG, DATA, laad_suite, werkmap  # noqa: E402
+from thalassa.config import CONFIG, DATA, KOPPEN, laad_suite, werkmap  # noqa: E402
 
 C = CONFIG
 
@@ -100,10 +101,12 @@ class Spreider:
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--suite")
-    ap.add_argument("--koppen", required=True, help="Beck et al. (2023) Koppen-Geiger GeoTIFF, 1991-2020")
+    ap.add_argument("--koppen", default=str(KOPPEN), help="Beck et al. (2023) Koppen-Geiger GeoTIFF, 1991-2020, 0.1 degree")
     ap.add_argument("--werk")
     ap.add_argument("--offline", action="store_true")
     a = ap.parse_args()
+    if not Path(a.koppen).exists():
+        sys.exit(f"Koppen map not found: {a.koppen}")
     werk = werkmap(a.werk)
     uit = werk / "selectie"
     uit.mkdir(exist_ok=True)

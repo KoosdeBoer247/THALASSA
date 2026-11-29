@@ -66,7 +66,7 @@ January 2027), which will be an independent comparison afterwards.
 
 | File | sha256 |
 |---|---|
-| `01_selectie.py` | 251ac310362c15de |
+| `01_selectie.py` | da11d5fec7b0546d (version 1.1; see note) |
 | `02_ophalen.py` | 22acf092fc182ae2 |
 | `03_toets.py` | 4c39d703a917496a |
 | `04_diagnose.py` | fd2db0e48ae30449 |
@@ -92,3 +92,9 @@ January 2027), which will be an independent comparison afterwards.
 | `thalassa_config.json` | 006cb5d42ec353a1 |
 
 The step-1 files in `docs/bevroren_stap1` keep the checksums recorded on 28 November 2026.
+
+Note (version 1.1, 29 November 2026, before step 1 was run): `01_selectie.py` changed only in how the Köppen map is
+found: `--koppen` now defaults to the included `data/koppen_geiger_0p1.tif` instead of being required. The selection
+rules are unchanged (previous sha256 251ac310362c15de). The suite's correction module is now included unchanged in
+`suite/` (see `suite/BRON.md`: commit 4c03733, sha256 `era5_kustcorrectie.py` bb62c1352436b6e8,
+`era5_kustcorrectie_params.json` d1db5f07598dc1ca).

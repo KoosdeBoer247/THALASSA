@@ -17,6 +17,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
+SUITE = ROOT / "suite"                       # included copy of era5_kustcorrectie (see suite/BRON.md)
+KOPPEN = DATA / "koppen_geiger_0p1.tif"      # Beck et al. (2023), 1991-2020, 0.1 degree
 CONFIG = json.loads(Path(os.environ.get("THALASSA_CONFIG", ROOT / "thalassa_config.json")).read_text(encoding="utf-8"))
 
 
@@ -30,11 +32,11 @@ def werkmap(pad: str | None = None) -> Path:
 
 def laad_suite(pad: str | None = None, cache: Path | None = None):
     """Import era5_kustcorrectie from the Thermopoulos suite (read-only).
-    Search order: argument, THERMOPOULOS_SUITE, parent of THALASSA, cwd."""
+    Search order: argument, THERMOPOULOS_SUITE, the copy included in
+    THALASSA (folder suite/, see suite/BRON.md)."""
     if cache is not None:
         os.environ.setdefault("ERA5_KUST_CACHE", str(cache))
-    kandidaten = [pad, os.environ.get("THERMOPOULOS_SUITE"), str(ROOT.parent), os.getcwd(),
-                  str(ROOT.parent / "thermopoulos")]
+    kandidaten = [pad, os.environ.get("THERMOPOULOS_SUITE"), str(SUITE)]
     for p in kandidaten:
         if p and (Path(p) / "era5_kustcorrectie.py").exists():
             if p not in sys.path:
