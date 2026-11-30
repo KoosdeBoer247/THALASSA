@@ -38,7 +38,14 @@ The station list is frozen after step 1 by recording its checksum here:
 
 ## 4. Measures
 
-Error = ERA5 − observation. TXx error; mean and MAE of the daily maximum (all days with ≥ 20 observed hours,
+Seasons (version 1.3, 30 November 2026, before step 2): May–September in the north; November–March in the south as
+one summer, named after the year it ends in (season 2018 = November 2017 – March 2018); the whole year in the tropics
+(Köppen A: Af, Am, Aw), because the hottest months there do not follow the hemisphere. Five whole seasons 2018–2022
+per station (`thalassa/seizoen.py`). Until version 1.2 the southern half years were cut by calendar year (January–March
+and November–December of the same year, two different summers) and the tropics used the hemisphere's half year. The
+station selection of step 1 was made with the old windows; its data check also required ≥ 75 % over the whole year.
+
+Error = ERA5 − observation. TXx error (highest value per season); mean and MAE of the daily maximum (all days with ≥ 20 observed hours,
 local solar time); afternoon (12–17 h) and night (0–5 h) MAE; spread = day-to-day spread of the daily maximum
 (ERA5 / observation, after removing the monthly mean).
 
@@ -67,7 +74,7 @@ January 2027), which will be an independent comparison afterwards.
 | File | sha256 |
 |---|---|
 | `01_selectie.py` | da11d5fec7b0546d (version 1.1; see note) |
-| `02_ophalen.py` | 22acf092fc182ae2 |
+| `02_ophalen.py` | d9d5e768913626e6 (version 1.3, seasons) |
 | `03_toets.py` | 4c39d703a917496a |
 | `04_diagnose.py` | fd2db0e48ae30449 |
 | `05_fit.py` | 75c4437f4ff66264 |

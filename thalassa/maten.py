@@ -1,6 +1,6 @@
 """Measures, as fixed in the analysis plan (error = ERA5 - observation, C).
 
-  txx         TXx error: highest temperature per warm half year, averaged
+  txx         TXx error: highest temperature per season, averaged
   dagmax_gem  mean error of the daily maximum
   dagmax_mae  mean absolute error of the daily maximum
   middag_mae  hourly MAE, local solar hours 12-17
@@ -8,12 +8,18 @@
   spreiding   ratio of the day-to-day spread of the daily maximum
               (ERA5 / observation, after removing each month's mean)
 Days in local solar time (UTC + longitude/15); a day counts with >= 20
-hours with an observation. Only hours with both values count.
+hours with an observation. Only hours with both values count. Seasons as in
+seizoen.py: May-September (north), November-March as one summer named after
+the year it ends in (south), the whole year (tropics, Koppen A); only hours
+inside the seasons of the study years count.
 """
 from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+
+from . import seizoen
+from .config import CONFIG
 
 MIDDAG, NACHT = range(12, 18), range(0, 6)
 
@@ -24,7 +30,12 @@ def tabel(st, corr: pd.Series) -> pd.DataFrame:
     t["cor"] = t.ruw + corr.reindex(t.index).fillna(0.0)
     t = t[t.obs.notna() & t.ruw.notna()]
     lok = t.index + pd.to_timedelta(st.lon / 15.0, unit="h")
-    t["dag"], t["uur"], t["jaar"] = lok.floor("D"), lok.hour, t.index.year
+    soort = seizoen.soort(st.lat, st.info.get("koppen"))
+    jaren = list(range(CONFIG["jaren"][0], CONFIG["jaren"][1] + 1))
+    dagen = lok.floor("D")
+    binnen = seizoen.in_seizoen(dagen, soort, jaren)
+    t, lok, dagen = t[binnen], lok[binnen], dagen[binnen]
+    t["dag"], t["uur"], t["jaar"] = dagen, lok.hour, seizoen.seizoensjaar(dagen, soort)
     return t
 
 

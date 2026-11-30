@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.3 – 30 November 2026
+- Seasons (new `thalassa/seizoen.py`): the southern summer November–March is now one season, named after the year it
+  ends in (season 2018 = November 2017 – March 2018); before, a calendar year held January–March and November–December,
+  parts of two different summers. Stations with Köppen class A (tropics) use the whole year, because their hottest
+  months do not follow the hemisphere (Mumbai April–May, Darwin October–November).
+- `02_ophalen.py` fetches per season, also ISD-Lite for 2017 where needed, and writes `station_<ICAO>.json` with the
+  periods; a station file made for other periods is rebuilt (cached periods are reused, only missing ones fetched).
+- `maten.py`: TXx per season; only hours inside the seasons of the study years count.
+- Analysis plan, README and report text updated. `09_oude_data_omzetten.py` should not be used any more: old data has
+  the old windows.
+
 ## 1.2 – 30 November 2026
 - New `10_homogeniteit.py`: homogeneity check of the selected stations. A: other NOAA station IDs with the same ICAO
   code or within 2 km in the study years, record ending early; B: change in reporting (share of values in tenths,

@@ -88,14 +88,14 @@ def maak_wereld(map_: Path, globe):
     for r in rows:
         if rng.random() < 0.12 and r["ICAO"] not in set(vast.icao):
             continue                      # some stations without data
-        j = 2021
-        t = pd.date_range(f"{j}-01-01", f"{j}-12-31 23:00", freq="h")
-        a, b = r["LAT"], r["LON"]
-        T = 24 + 5 * np.cos(np.radians(a)) + 7 * np.sin((t.hour + b / 15 - 9) / 24 * 2 * np.pi) + rng.normal(0, 1, len(t))
-        txt = "\n".join(f"{x.year} {x.month:02d} {x.day:02d} {x.hour:02d} {int(v * 10):5d} -9999" for x, v in zip(t, T))
-        p = cache / "isd-lite" / str(j) / f"{r['USAF']}-99999-{j}.gz"
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_bytes(gzip.compress(txt.encode()))
+        for j in (2020, 2021):            # 2020: November-December for the southern summer 2021
+            t = pd.date_range(f"{j}-01-01", f"{j}-12-31 23:00", freq="h")
+            a, b = r["LAT"], r["LON"]
+            T = 24 + 5 * np.cos(np.radians(a)) + 7 * np.sin((t.hour + b / 15 - 9) / 24 * 2 * np.pi) + rng.normal(0, 1, len(t))
+            txt = "\n".join(f"{x.year} {x.month:02d} {x.day:02d} {x.hour:02d} {int(v * 10):5d} -9999" for x, v in zip(t, T))
+            p = cache / "isd-lite" / str(j) / f"{r['USAF']}-99999-{j}.gz"
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(gzip.compress(txt.encode()))
     # fake Koppen map: bands by latitude
     from PIL import Image
     h, w = 180, 360
@@ -158,6 +158,28 @@ def main():
         if g.rol.nunique() > 1:
             fouten.append(f"block {blok} split over fit and test within zone {zone}")
     draai("02_ophalen.py")
+    # seasons: south = one summer November-March, tropics = whole year
+    from thalassa import seizoen, maten
+    if seizoen.perioden(2021, "zuid") != [("2020-11-01", "2021-03-31")] or \
+            seizoen.perioden(2021, "tropen") != [("2021-01-01", "2021-12-31")] or \
+            seizoen.perioden(2021, "noord") != [("2021-05-01", "2021-09-30")]:
+        fouten.append("season periods wrong")
+    from thalassa import model as _m
+    for soort in ("zuid", "tropen", "noord"):
+        kies = [r for _, r in st.iterrows() if seizoen.soort(r.lat, r.koppen) == soort]
+        if not kies:
+            continue
+        sx = _m.laad_station(werk / "stations", kies[0])
+        if sx is None:
+            fouten.append(f"no station file for a {soort} station")
+            continue
+        t = maten.tabel(sx, pd.Series(0.0, index=sx.x.index))
+        mnd = set(t.dag.dt.month)
+        if set(t.jaar) != {2021} or not mnd <= set(seizoen.maanden(soort)) or \
+                (soort == "zuid" and not {11, 12, 1}.issubset(mnd)) or (soort == "tropen" and len(mnd) < 12):
+            fouten.append(f"season for {soort} station {sx.icao}: years {sorted(set(t.jaar))}, months {sorted(mnd)}")
+        else:
+            print(f"CHECK season {soort} ({sx.icao}): months {sorted(mnd)}, season year 2021")
     # 1. core against the suite itself, on the first station
     from thalassa import model
     r = st[(st.lat > 5) & (st.type == "kust")].iloc[0]

@@ -64,7 +64,7 @@ In Spyder: open the script and press F5, or in the console
 | 1 | `01_selectie.py` | objective station selection, fit/test split, world map | NOAA |
 | – | *freeze* | record the checksum of `selectie/thalassa_stations.csv` in `ANALYSIS_PLAN.md` | – |
 | 1c | `10_homogeniteit.py` | homogeneity check: other station IDs nearby, change in reporting, step in station − ERA5 (part C after step 2); flags only | none |
-| 1b | `09_oude_data_omzetten.py` | bring in stations fetched earlier (phase 4, step 1) | none |
+| 1b | `09_oude_data_omzetten.py` | bring in stations fetched earlier (phase 4, step 1); not since version 1.3 (old season windows) | none |
 | 2 | `02_ophalen.py` | ERA5 per station, resumable; stops at the Open-Meteo daily limit | Open-Meteo |
 | 3 | `03_toets.py` | frozen step-1 test (cross-check) and the current suite per zone | none |
 | 4 | `04_diagnose.py` | where the deviations come from (T_cel, T_land, land term, island term, spread) | none |
@@ -72,6 +72,10 @@ In Spyder: open the script and press F5, or in the console
 | 6 | `06_meren.py` | lake stations: suite mask against a mask with large lakes | none |
 | 7 | `07_knmi.py` | ERA5 against KNMI 1951–2025: spread, error behaviour A/B, GEV quantile mapping | KNMI, Open-Meteo |
 | 8 | `08_rapport.py` | report in Dutch and English (Word), from whatever results exist | none |
+
+Seasons (`thalassa/seizoen.py`): May–September in the north; November–March in
+the south as one summer, named after the year it ends in (season 2018 =
+November 2017 – March 2018); the whole year in the tropics (Köppen A).
 
 Step 2 and 7 may need several days because of the Open-Meteo daily limit; just
 run them again the next day.

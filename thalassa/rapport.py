@@ -233,11 +233,13 @@ def maak(werk: Path, taal: str, uit: Path):
 
     # ----------------------------------------------------------- stations
     kop(L("Data en stationsselectie", "Data and station selection"))
-    p(L("Waarnemingen: uurdata van NOAA (ISD-Lite) van vliegveldstations, warme helft van 2018–2022 (mei–september "
-        "op het noordelijk halfrond, november–maart op het zuidelijk). ERA5: Open-Meteo, era5_seamless, opgehaald zoals de "
+    p(L("Waarnemingen: uurdata van NOAA (ISD-Lite) van vliegveldstations, vijf seizoenen 2018–2022: mei–september "
+        "op het noordelijk halfrond; november–maart op het zuidelijk, als één zomer (seizoen 2018 = november 2017 – maart "
+        "2018); het hele jaar in de tropen (Köppen A). ERA5: Open-Meteo, era5_seamless, opgehaald zoals de "
         "suite dat doet.",
-        "Observations: hourly NOAA data (ISD-Lite) from airport stations, warm half of 2018–2022 (May–September in "
-        "the northern hemisphere, November–March in the southern). ERA5: Open-Meteo, era5_seamless, fetched the way the "
+        "Observations: hourly NOAA data (ISD-Lite) from airport stations, five seasons 2018–2022: May–September in "
+        "the northern hemisphere; November–March in the southern, as one summer (season 2018 = November 2017 – March "
+        "2018); the whole year in the tropics (Köppen A). ERA5: Open-Meteo, era5_seamless, fetched the way the "
         "suite fetches it."))
     for zin in (L("Kandidaten: alle NOAA-stations met een ICAO-code die de hele periode actief zijn, buiten Nederland.",
                   "Candidates: all NOAA stations with an ICAO code, active over the whole period, outside the Netherlands."),
@@ -272,10 +274,10 @@ def maak(werk: Path, taal: str, uit: Path):
 
     # ------------------------------------------------------------ methods
     kop(L("Werkwijze", "Methods"))
-    for zin in (L("Maten (fout = ERA5 − meting): TXx-fout (hoogste temperatuur per warme helft), gemiddelde en gemiddelde "
+    for zin in (L("Maten (fout = ERA5 − meting): TXx-fout (hoogste temperatuur per seizoen), gemiddelde en gemiddelde "
                   "absolute fout (MAE) van het dagmaximum, MAE 's middags (12–17 uur) en 's nachts (0–5 uur) in lokale "
                   "zonnetijd, en de spreiding (dag-op-dagspreiding van het dagmaximum, ERA5 gedeeld door meting).",
-                  "Measures (error = ERA5 − observation): TXx error (highest temperature per warm half year), mean and mean "
+                  "Measures (error = ERA5 − observation): TXx error (highest temperature per season), mean and mean "
                   "absolute error (MAE) of the daily maximum, MAE in the afternoon (12–17 h) and at night (0–5 h) in local "
                   "solar time, and the spread (day-to-day spread of the daily maximum, ERA5 divided by observation)."),
                 L("Beslisregel: een correctie werkt als de TXx-fout minstens 0,3 °C kleiner wordt en de MAE van het "
@@ -423,8 +425,8 @@ def maak(werk: Path, taal: str, uit: Path):
         punt(zin)
 
     kop(L("Beperkingen", "Limitations"))
-    for zin in (L("Vijf warme halfjaren per station; de waarnemingen buiten de VS zijn meestal afgerond op hele graden.",
-                  "Five warm half years per station; observations outside the US are mostly rounded to whole degrees."),
+    for zin in (L("Vijf seizoenen per station; de waarnemingen buiten de VS zijn meestal afgerond op hele graden.",
+                  "Five seasons per station; observations outside the US are mostly rounded to whole degrees."),
                 L("Vliegvelden zijn niet altijd representatief voor de plek waar mensen hitte ondervinden (stad, strand).",
                   "Airports are not always representative of where people experience heat (city, beach)."),
                 L("De land-zeekaart van de suite kent geen binnenmeren; de merenvariant is apart getoetst.",
