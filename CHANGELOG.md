@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2 – 30 November 2026
+- New `10_homogeniteit.py`: homogeneity check of the selected stations. A: other NOAA station IDs with the same ICAO
+  code or within 2 km in the study years, record ending early; B: change in reporting (share of values in tenths,
+  hours per day) per 6-month block; C (after step 2): SNHT step test on the monthly station − ERA5 difference of the
+  daily maximum and minimum, Monte Carlo 95 % critical value, flag at a step ≥ 0.5 °C. It flags only; it is not part
+  of the frozen analysis. `--zelftest` checks it on synthetic data.
+
 ## 1.1 – 29 November 2026
 - Self-contained: the suite's correction module (`era5_kustcorrectie.py` + params, commit 4c03733, unchanged) is
   included in `suite/`, and the Köppen–Geiger map (Beck et al. 2023, 1991–2020, 0.1°) in `data/`. No other part of
