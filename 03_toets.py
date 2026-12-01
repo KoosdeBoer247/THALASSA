@@ -68,7 +68,10 @@ def main():
         r = pd.DataFrame(rijen)
         r.to_csv(res / "toets_stap1.csv", index=False)
         z = r.groupby(["zone", "variant"]).mean(numeric_only=True)
-        regels += ["A. Step 1 (three fixed rules) on the step-1 stations", z.round(2).to_string(), ""]
+        regels += ["A. Step 1 (three fixed rules) on the step-1 stations",
+                   "   Recomputed with the seasons of version 1.3 (thalassa/seizoen.py). For southern and tropical",
+                   "   stations these differ from the windows of the frozen toets_stap1.py; the official step-1",
+                   "   result stays the one of the frozen script.", z.round(2).to_string(), ""]
         for zone in z.index.get_level_values(0).unique():
             ok = oordeel_stap1(zone, z.loc[(zone, "suite nu")], z.loc[(zone, "voorstel")])
             regels.append(f"   {zone}: {'geslaagd' if ok else 'niet geslaagd'}")

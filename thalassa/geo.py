@@ -155,7 +155,8 @@ def afstand_tot_water(globe, lat, lon, meren: Meren | None = None, straal_km=70.
     lo = np.arange(lon - dlo, lon + dlo + stap / 2, stap / max(math.cos(math.radians(lat)), 0.05))
     LA, LO = np.meshgrid(la, lo, indexing="ij")
     LO = (LO + 180) % 360 - 180
-    afst = np.hypot((LA - lat) * 111.0, (LO - lon) * 111.0 * math.cos(math.radians(lat)))
+    dlon = (LO - lon + 180) % 360 - 180     # also correct across the 180th meridian
+    afst = np.hypot((LA - lat) * 111.0, dlon * 111.0 * math.cos(math.radians(lat)))
     zee = ~np.asarray(globe.is_land(LA, LO))
     d_zee = float(afst[zee].min()) if zee.any() else math.inf
     d_meer = math.inf

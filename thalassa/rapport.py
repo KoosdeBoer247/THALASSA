@@ -105,9 +105,10 @@ def maak(werk: Path, taal: str, uit: Path):
     b = Bron(werk)
     d = Document()
     st = d.styles["Normal"]
-    st.font.name, st.font.size = "Calibri", Pt(12)
+    groot = taal == "nl"           # the Dutch report is the author's own reading copy: larger type
+    st.font.name, st.font.size = "Calibri", Pt(14 if groot else 12)
     st.element.rPr.rFonts.set(qn("w:eastAsia"), "Calibri")
-    for lvl, size in ((1, 18), (2, 14), (3, 12.5)):
+    for lvl, size in (((1, 20), (2, 16), (3, 14.5)) if groot else ((1, 18), (2, 14), (3, 12.5))):
         h = d.styles[f"Heading {lvl}"]
         h.font.name, h.font.size, h.font.bold = "Calibri", Pt(size), True
         h.font.color.rgb = RGBColor(0x1F, 0x3A, 0x5F)
@@ -149,7 +150,7 @@ def maak(werk: Path, taal: str, uit: Path):
             for c in row.cells:
                 for par in c.paragraphs:
                     for run in par.runs:
-                        run.font.size = Pt(10.5)
+                        run.font.size = Pt(12 if groot else 10.5)
         if breedtes:
             for row in t.rows:
                 for i, w in enumerate(breedtes):
@@ -280,16 +281,16 @@ def maak(werk: Path, taal: str, uit: Path):
                   "Measures (error = ERA5 − observation): TXx error (highest temperature per season), mean and mean "
                   "absolute error (MAE) of the daily maximum, MAE in the afternoon (12–17 h) and at night (0–5 h) in local "
                   "solar time, and the spread (day-to-day spread of the daily maximum, ERA5 divided by observation)."),
-                L("Beslisregel: een correctie werkt als de TXx-fout minstens 0,3 °C kleiner wordt en de MAE van het "
+                L("Beslisregel: een correctie werkt als de absolute TXx-fout minstens 0,3 °C kleiner wordt en de MAE van het "
                   "dagmaximum niet groter (0,3 °C is de helft van de Nederlandse ruisvloer).",
-                  "Decision rule: a correction works when the TXx error becomes at least 0.3 °C smaller and the MAE of the "
+                  "Decision rule: a correction works when the absolute TXx error becomes at least 0.3 °C smaller and the MAE of the "
                   "daily maximum does not grow (0.3 °C is half the Dutch noise floor)."),
-                L("Vorm per zone: gekozen op de fitstations uit zes kandidaten (huidige suite; 's nachts geen correctie aan de "
+                L("Vorm per zone: gekozen op de fitstations uit zeven kandidaten (huidige suite; 's nachts geen correctie aan de "
                   "kust; alleen de warmste dagen van het eigen klimaat; geen correctie; een verschuiving van f_land; een eigen "
-                  "eilandcoëfficiënt), daarna één keer beoordeeld op de toetsstations.",
-                  "Form per zone: chosen on the fit stations from six candidates (current suite; no correction at night at the "
+                  "eilandcoëfficiënt; die twee samen), daarna één keer beoordeeld op de toetsstations.",
+                  "Form per zone: chosen on the fit stations from seven candidates (current suite; no correction at night at the "
                   "coast; only the warmest days of the own climate; no correction; an offset of f_land; an own island "
-                  "coefficient), then judged once on the test stations."),
+                  "coefficient; those two together), then judged once on the test stations."),
                 L("Alle regels zijn vastgelegd, met checksums, voordat de gegevens werden opgehaald.",
                   "All rules were fixed, with checksums, before the data were fetched.")):
         punt(zin)

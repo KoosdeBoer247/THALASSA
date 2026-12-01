@@ -20,8 +20,8 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from thalassa import maten, model, werk as wk  # noqa: E402
-from thalassa.config import laad_suite, werkmap  # noqa: E402
+from thalassa import maten, model, seizoen, werk as wk  # noqa: E402
+from thalassa.config import CONFIG, laad_suite, werkmap  # noqa: E402
 
 
 def main():
@@ -37,13 +37,17 @@ def main():
     for st in sts:
         corr, d = model.correctie(ek, st, model.Keuze(), delen=True)
         x = st.x
-        uur = (x.index + pd.to_timedelta(st.lon / 15.0, unit="h")).hour
+        lok = x.index + pd.to_timedelta(st.lon / 15.0, unit="h")
+        uur = lok.hour
+        # same hours as the measures: inside the station's seasons of the study years (thalassa/seizoen.py)
+        jaren = list(range(CONFIG["jaren"][0], CONFIG["jaren"][1] + 1))
+        binnen = seizoen.in_seizoen(lok.floor("D"), seizoen.soort(st.lat, st.info.get("koppen")), jaren)
         geo_ = model.geometrie(ek, st)
         rij = dict(icao=st.icao, zone=st.zone, type=st.info.get("type"), rol=wk.rol(st),
                    kust=bool(geo_["kust"]), eiland=bool(geo_["eiland"]["eiland"]), n_landcellen=len(st.cellen),
                    spreiding_ruw=maten.maten(st, corr, reeks="ruw")["spreiding"],
                    spreiding_suite=maten.maten(st, corr)["spreiding"])
-        ok = x.T_obs.notna()
+        ok = x.T_obs.notna() & binnen
         for naam, uren in (("middag", maten.MIDDAG), ("nacht", maten.NACHT)):
             q = ok & np.isin(uur, uren)
             act = q & (d.get("dag_gewicht", pd.Series(0, index=x.index)) > 0) if len(d.columns) else q

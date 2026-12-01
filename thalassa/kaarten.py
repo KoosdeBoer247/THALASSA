@@ -58,13 +58,16 @@ def punten(ax, df, labels=False, kleur_kolom="zone"):
                         bbox=dict(boxstyle="round,pad=0.12", fc="white", ec="none", alpha=0.7))
 
 
-def legenda(ax, zones):
+def legenda(ax, zones, buiten=False):
     from matplotlib.lines import Line2D
     h = [Line2D([], [], marker="o", ls="", color=KLEUR_ZONE[z], mec="black", markersize=11, label=z)
          for z in zones if z in KLEUR_ZONE]
     h += [Line2D([], [], marker=v, ls="", color="white", mec="black", markersize=11, label=r)
           for r, v in VORM_ROL.items()]
-    ax.legend(handles=h, loc="lower left", fontsize=12, framealpha=0.92, ncol=2)
+    if buiten:      # beside the map, so no station is hidden behind it
+        ax.legend(handles=h, loc="upper left", bbox_to_anchor=(1.01, 1.0), fontsize=12, framealpha=0.92)
+    else:
+        ax.legend(handles=h, loc="lower left", fontsize=12, framealpha=0.92, ncol=2)
 
 
 def wereldkaart(df: pd.DataFrame, pad: Path, titel: str, meren=None):
@@ -93,7 +96,8 @@ def regiokaarten(df: pd.DataFrame, map_: Path, meren=None):
         fig, ax = plt.subplots(figsize=(16, 12))
         achtergrond(ax, box, meren=meren)
         punten(ax, sel, labels=True)
-        legenda(ax, sorted(set(sel.zone.dropna())))
+        zones = sorted(set(sel[sel.get("type") != "meer"].zone.dropna()))
+        legenda(ax, zones + (["Meer"] if (sel.get("type") == "meer").any() else []), buiten=True)
         ax.set_title(naam.replace("_", " "), fontsize=20)
         fig.tight_layout()
         p = map_ / f"kaart_{naam}.png"

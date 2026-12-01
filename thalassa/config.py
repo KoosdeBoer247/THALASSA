@@ -38,11 +38,23 @@ def laad_suite(pad: str | None = None, cache: Path | None = None):
         os.environ.setdefault("ERA5_KUST_CACHE", str(cache))
     kandidaten = [pad, os.environ.get("THERMOPOULOS_SUITE"), str(SUITE)]
     for p in kandidaten:
-        if p and (Path(p) / "era5_kustcorrectie.py").exists():
-            if p not in sys.path:
-                sys.path.insert(0, p)
-            import era5_kustcorrectie as ek
+        bestand = Path(p) / "era5_kustcorrectie.py" if p else None
+        if bestand and bestand.exists():
+            # load exactly this file, also when another era5_kustcorrectie was imported
+            # earlier in the same Python session (e.g. Spyder with Thermopoulos open)
+            import hashlib
+            import importlib.util
+            oud = sys.modules.get("era5_kustcorrectie")
+            if oud is not None and Path(getattr(oud, "__file__", "")).resolve() == bestand.resolve():
+                ek = oud
+            else:
+                spec = importlib.util.spec_from_file_location("era5_kustcorrectie", bestand)
+                ek = importlib.util.module_from_spec(spec)
+                sys.modules["era5_kustcorrectie"] = ek
+                spec.loader.exec_module(ek)
             if ek._globe() is None:
                 sys.exit("global-land-mask is not installed: pip install global-land-mask")
+            sha = hashlib.sha256(bestand.read_bytes()).hexdigest()[:16]
+            print(f"Suite correction: {bestand.resolve()} (sha256 {sha})")
             return ek
     sys.exit("era5_kustcorrectie.py (Thermopoulos suite) not found. Use --suite or set THERMOPOULOS_SUITE.")

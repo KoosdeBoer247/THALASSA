@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.4 – 1 December 2026 (review)
+No rule, measure or decision changed.
+- `config.laad_suite`: loads exactly the intended `era5_kustcorrectie.py` and prints its path and checksum. Before, a
+  module of that name imported earlier in the same Python session (e.g. Spyder with the Thermopoulos suite open) could
+  silently be reused.
+- `geo.afstand_tot_water`: distance also correct across the 180th meridian (no selected station is affected).
+- `04_diagnose.py`: uses the same season hours as the measures (version 1.3 seasons).
+- `07_knmi.py`: ERA5 daily maximum per UTC day, as KNMI's TX is over 0-24 UT (before: per local day); new cache file name.
+- `03_toets.py`: the step-1 cross-check states that it uses the version 1.3 seasons; the official result stays the frozen one.
+- Report: seven candidates (V6 was missing in the text), "absolute TXx error", larger type in the Dutch report (14 pt).
+- Regional maps: legend beside the map (it hid stations, e.g. Madeira) and lakes in the legend.
+- `ANALYSIS_PLAN.md`: the table of frozen files had not been updated in 1.0.1-1.3 for seven files; now current, plus
+  `thalassa/seizoen.py` and `10_homogeniteit.py`; study period in section 2 matches the seasons.
+
 ## 1.3 – 30 November 2026
 - Seasons (new `thalassa/seizoen.py`): the southern summer November–March is now one season, named after the year it
   ends in (season 2018 = November 2017 – March 2018); before, a calendar year held January–March and November–December,

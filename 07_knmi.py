@@ -18,7 +18,8 @@ Questions (fixed in ANALYSIS_PLAN.md):
 
 Data: KNMI daily data (etmgeg_<STN>.zip/.txt; downloaded automatically when
 possible, otherwise put them in <werk>/knmi), ERA5 daily maximum from
-Open-Meteo (era5_seamless, cell_selection=land, as Klimatos uses it).
+Open-Meteo (era5_seamless, cell_selection=land, as Klimatos uses it), per UTC day
+like the KNMI daily maximum (0-24 UT).
 
 Use:  python 07_knmi.py --suite C:/pad/thermopoulos
 Output: <werk>/resultaten/knmi_per_station.csv, knmi_txx_<STN>.png, verslag_07.txt
@@ -84,7 +85,9 @@ def knmi_bestand(werk: Path, stn: int) -> str:
 
 
 def era5_dagmax(ek, werk: Path, stn: int, lat: float, lon: float) -> pd.Series:
-    p = werk / "knmi" / f"era5_dagmax_{stn}.csv"
+    # KNMI's TX is the maximum over the day 0-24 UT, so ERA5 is fetched per UTC day as well
+    # (until version 1.3 per local day, Europe/Amsterdam; that cache file is not reused)
+    p = werk / "knmi" / f"era5_dagmax_{stn}_utc.csv"
     if p.exists():
         s = pd.read_csv(p, parse_dates=["datum"], index_col="datum").iloc[:, 0]
         return s
@@ -93,7 +96,7 @@ def era5_dagmax(ek, werk: Path, stn: int, lat: float, lon: float) -> pd.Series:
         b = min(a + 9, J1)
         j = ek._vraag(dict(latitude=f"{lat}", longitude=f"{lon}", start_date=f"{a}-01-01", end_date=f"{b}-12-31",
                            daily="temperature_2m_max", models="era5_seamless", cell_selection="land",
-                           timezone="Europe/Amsterdam"))[0]
+                           timezone="GMT"))[0]
         d = j["daily"]
         delen.append(pd.Series(pd.to_numeric(pd.Series(d["temperature_2m_max"]), errors="coerce").to_numpy(),
                                index=pd.to_datetime(d["time"])))

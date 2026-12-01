@@ -17,7 +17,8 @@ at the hot end mean for HESTIA/PYROX and Klimatos?
   November 2026). THALASSA does not change the suite.
 - The model and its parameters as in `era5_kustcorrectie.py` /
   `era5_kustcorrectie_params.json` of the suite version used.
-- Study period: warm half of 2018–2022 (May–September north, November–March south).
+- Study period: five seasons 2018–2022 (see section 4: May–September north, November–March south as one
+  summer, the whole year in the tropics; version 1.3).
 
 ## 3. Stations (step 1, `01_selectie.py`)
 
@@ -73,30 +74,32 @@ January 2027), which will be an independent comparison afterwards.
 
 | File | sha256 |
 |---|---|
-| `01_selectie.py` | da11d5fec7b0546d (version 1.1; see note) |
-| `02_ophalen.py` | d9d5e768913626e6 (version 1.3, seasons) |
-| `03_toets.py` | 4c39d703a917496a |
-| `04_diagnose.py` | fd2db0e48ae30449 |
+| `01_selectie.py` | da11d5fec7b0546d (version 1.1) |
+| `02_ophalen.py` | d9d5e768913626e6 (version 1.3) |
+| `03_toets.py` | f663732054999e01 (version 1.4) |
+| `04_diagnose.py` | 7c6e7dfd4222602c (version 1.4) |
 | `05_fit.py` | 75c4437f4ff66264 |
 | `06_meren.py` | c920bfda4ddde461 |
-| `07_knmi.py` | 17bca239ecb5140b |
+| `07_knmi.py` | d55b9a007782b005 (version 1.4) |
 | `08_rapport.py` | 80f635e265cd1020 |
 | `09_oude_data_omzetten.py` | e7e7bd6146f70ce0 |
+| `10_homogeniteit.py` | bac2849bb7dd6cec (version 1.2, new; quality check, flags only) |
+| `thalassa_config.json` | 71b802760f56f96e (version 1.3) |
+| `tests/test_thalassa.py` | ae86c4a287a6e3d8 (version 1.3) |
+| `thalassa/__init__.py` | e3b0c44298fc1c14 |
+| `thalassa/config.py` | 026de5d175b979e2 (version 1.4) |
+| `thalassa/geo.py` | d232c3d4d6b4325d (version 1.4) |
+| `thalassa/kaarten.py` | b8f70ff2e691675a (version 1.4) |
+| `thalassa/maten.py` | d1b0e08d50105a90 (version 1.3) |
+| `thalassa/model.py` | c5e610cc914d25ff |
+| `thalassa/noaa.py` | 03df0b6cbb8a355b |
+| `thalassa/rapport.py` | f727ddf10ee4a662 (version 1.4) |
+| `thalassa/seizoen.py` | ccd95cc550d15de9 (version 1.3, new) |
+| `thalassa/werk.py` | 4cae793dda19fd3e |
 | `docs/bevroren_stap1/era5_ophalen.py` | 65c2add1449f7b10 |
 | `docs/bevroren_stap1/export_ruw.py` | db3d1fc69b9a144b |
 | `docs/bevroren_stap1/toets_stap1.py` | a1eff6a9085b5463 |
 | `docs/bevroren_stap1/verken_varianten.py` | 406083cf4736a0f7 |
-| `tests/test_thalassa.py` | c7dcc592e601ab63 |
-| `thalassa/__init__.py` | e3b0c44298fc1c14 |
-| `thalassa/config.py` | c061759d680fc094 |
-| `thalassa/geo.py` | 2ec289e9e0af8c7b |
-| `thalassa/kaarten.py` | 5ce885fabcb1a144 |
-| `thalassa/maten.py` | 201c87084cb7c391 |
-| `thalassa/model.py` | c5e610cc914d25ff |
-| `thalassa/noaa.py` | 03df0b6cbb8a355b |
-| `thalassa/rapport.py` | 5057fe63559c0de6 |
-| `thalassa/werk.py` | 4cae793dda19fd3e |
-| `thalassa_config.json` | 006cb5d42ec353a1 |
 
 The step-1 files in `docs/bevroren_stap1` keep the checksums recorded on 28 November 2026.
 
@@ -105,3 +108,12 @@ found: `--koppen` now defaults to the included `data/koppen_geiger_0p1.tif` inst
 rules are unchanged (previous sha256 251ac310362c15de). The suite's correction module is now included unchanged in
 `suite/` (see `suite/BRON.md`: commit 4c03733, sha256 `era5_kustcorrectie.py` bb62c1352436b6e8,
 `era5_kustcorrectie_params.json` d1db5f07598dc1ca).
+
+Note (version 1.4, 1 December 2026, review before step 3): no rule, measure or decision changed. Corrections: the suite
+correction is loaded from exactly the intended file and its path and checksum are printed (an earlier import in the same
+Python session could otherwise be reused); distance to water also correct across the 180th meridian (no selected
+station is affected); `04_diagnose.py` uses the same season hours as the measures; `07_knmi.py` fetches ERA5 per UTC day,
+as KNMI's daily maximum is over 0–24 UT; `03_toets.py` states that its step-1 cross-check uses the version 1.3 seasons;
+report text and maps clarified (seven candidates, absolute TXx error, larger type in the Dutch report, map legend beside
+the map). The table above had not been updated in versions 1.0.1–1.3 for seven files; it now lists the current
+checksums of all frozen files.
