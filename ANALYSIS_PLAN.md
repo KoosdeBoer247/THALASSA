@@ -70,6 +70,31 @@ local solar time); afternoon (12–17 h) and night (0–5 h) MAE; spread = day-t
 Changing the suite; fitting new Dutch parameters; urban heat; the Arctic zone; the data of Warren Lewis (expected
 January 2027), which will be an independent comparison afterwards.
 
+## 6b. Homogeneity of the stations (version 1.5, 2 December 2026, before step 3)
+
+`10_homogeniteit.py` checks every station for a change in the study years and gives one word per station:
+
+- **SUSPECT** – a change at the station itself is shown: the neighbours within 75 km put a step at this station
+  (station − station, no ERA5 involved), or a step in station − ERA5 falls within 6 months of another station ID at
+  the same place starting or ending.
+- **CHECK** – a step in station − ERA5 whose cause is open, or a step against a neighbour where it cannot be told
+  which station changed.
+- **OK** – no step; only a change in reporting or another ID at the same place; or a step that the neighbours put
+  on ERA5 or the weather.
+
+Rule:
+
+1. A station is never dropped because station and ERA5 differ much, or because that difference varies: that
+   difference is what THALASSA measures, and dropping on it would make ERA5 look better than it is.
+2. A station is dropped only for a shown change at the station itself: SUSPECT, or CHECK where the station history
+   (NOAA isd-history, WMO OSCAR/Surface, the national service) confirms a move or a new screen or sensor in the
+   study years.
+3. CHECK stations without such confirmation stay in.
+4. The decision per station is recorded here, with its reason, after the last run of `10_homogeniteit.py` and before
+   step 3 (`03_toets.py`). After that the station list is frozen with its checksum.
+
+Stations dropped: (to be filled in before step 3)
+
 ## 7. Frozen files (sha256, first 16 characters)
 
 | File | sha256 |
@@ -83,7 +108,7 @@ January 2027), which will be an independent comparison afterwards.
 | `07_knmi.py` | d55b9a007782b005 (version 1.4) |
 | `08_rapport.py` | 80f635e265cd1020 |
 | `09_oude_data_omzetten.py` | e7e7bd6146f70ce0 |
-| `10_homogeniteit.py` | 60e4e74cd96f1f60 (version 1.5; quality check, flags only) |
+| `10_homogeniteit.py` | 1eb8b09842417752 (version 1.5; quality check, flags only) |
 | `thalassa_config.json` | 71b802760f56f96e (version 1.3) |
 | `tests/test_thalassa.py` | ae86c4a287a6e3d8 (version 1.3) |
 | `thalassa/__init__.py` | e3b0c44298fc1c14 |

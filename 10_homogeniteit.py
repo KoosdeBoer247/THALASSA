@@ -25,8 +25,8 @@ Four checks per station, over the seasons of the study years:
                 of >= 0.5 C in at least one of the three.
   D  pairs      station - station, no ERA5 involved (works after step 1):
                 for every two stations within 75 km, the monthly mean
-                difference of their daily maximum and minimum, tested as in
-                C. A step there is a change at one of the two stations.
+                difference of their daily maximum, minimum and range, tested
+                as in C. A step there is a change at one of the two stations.
                 For a station flagged in C the script then judges the cause:
                   station    the difference with a neighbour steps at the
                              same time (within 3 months);
@@ -179,7 +179,7 @@ def maanden_tussen(a: str | None, b: str | None) -> float:
 # ------------------------------------------------------------------ part A
 def deel_a(r, hist: pd.DataFrame | None, j0: int, j1: int) -> dict:
     if hist is None:
-        return dict(a_opmerking="isd-history not in the cache", a_vlag=False)
+        return dict(a_opmerking="isd-history not in the cache", a_vlag=False, a_wissel="")
     begin, eind = j0 * 10000 + 101, j1 * 10000 + 1231
     actief = hist[(hist.BEGIN <= eind) & (hist.END >= begin) & hist.LAT.notna()]
     zelf = (actief.USAF == r.usaf) & (actief.WBAN == r.wban)
@@ -187,13 +187,16 @@ def deel_a(r, hist: pd.DataFrame | None, j0: int, j1: int) -> dict:
     d = km(r.lat, r.lon, actief.LAT.to_numpy(float), actief.LON.to_numpy(float))
     dichtbij = actief[(d <= STRAAL_KM) & ~zelf & (actief.ICAO.fillna("") != r.icao)]
     eigen = hist[(hist.USAF == r.usaf) & (hist.WBAN == r.wban)]
-    opm = []
+    opm, wissel = [], []
     for _, h in pd.concat([zelfde_icao, dichtbij]).iterrows():
+        for datum in (int(h.BEGIN), int(h.END)):
+            if begin < datum < eind:
+                wissel.append(f"{datum // 10000}-{datum // 100 % 100:02d}")
         opm.append(f"{h.USAF}-{h.WBAN} {str(h['STATION NAME']).strip()} {int(h.BEGIN)}-{int(h.END)} "
                    f"({km(r.lat, r.lon, h.LAT, h.LON):.1f} km, {h['ELEV(M)']} m)")
     if not eigen.empty and eigen.END.max() < eind:
         opm.append(f"record of this ID ends {int(eigen.END.max())}")
-    return dict(a_opmerking="; ".join(opm), a_vlag=bool(opm))
+    return dict(a_opmerking="; ".join(opm), a_vlag=bool(opm), a_wissel=";".join(sorted(set(wissel))))
 
 
 # ------------------------------------------------------------------ part B
@@ -262,10 +265,11 @@ def deel_d(st: pd.DataFrame, obs: dict, soorten: dict, jaren, figmap: Path | Non
             v = dag[ia].join(dag[ib], lsuffix="_a", rsuffix="_b", how="inner")
             rij = dict(a=a.icao, b=b.icao, km=round(afst, 1), type_a=a.type, type_b=b.type, dagen=len(v))
             reeksen = {}
-            for naam in ("max", "min"):
+            v["bereik_a"], v["bereik_b"] = v.max_a - v.min_a, v.max_b - v.min_b
+            for naam, _ in REEKSEN:
                 reeksen[naam] = maandreeks(v[f"{naam}_a"] - v[f"{naam}_b"]) if len(v) else pd.Series(dtype=float)
                 rij.update({f"d_{naam}_{k}": w for k, w in breuktest(reeksen[naam]).items()})
-            rij["d_vlag"] = bool(rij["d_max_vlag"] or rij["d_min_vlag"])
+            rij["d_vlag"] = any(rij[f"d_{n}_vlag"] for n, _ in REEKSEN)
             rijen.append(rij)
             if rij["d_vlag"] and figmap is not None:
                 teken(f"{a.icao} minus {b.icao} ({afst:.0f} km) - station minus station", reeksen, rij, "d",
@@ -280,7 +284,7 @@ def schuldige(paren: pd.DataFrame, alle_c: dict) -> pd.DataFrame:
     if paren.empty:
         return paren
     paren = paren.copy()
-    for naam in ("max", "min"):
+    for naam, _ in REEKSEN:
         wie = []
         for _, p in paren.iterrows():
             if not p[f"d_{naam}_vlag"]:
@@ -310,7 +314,7 @@ def oordeel(icao: str, c: dict, paren: pd.DataFrame, alle_c: dict) -> str:
     if mijn.empty:
         return "open: no neighbour within 75 km"
     uit = []
-    for naam in ("max", "min"):
+    for naam, _ in REEKSEN:
         if not c.get(f"c_{naam}_vlag"):
             continue
         breuk, stap = c[f"c_{naam}_breuk"], c[f"c_{naam}_stap"]
@@ -330,9 +334,44 @@ def oordeel(icao: str, c: dict, paren: pd.DataFrame, alle_c: dict) -> str:
             uit.append(f"{naam}: ERA5/weather ({', '.join(era5)} steps the same way, their difference does not)")
         else:
             uit.append(f"{naam}: open")
-    if not uit:      # only the daily range flagged
-        uit.append("range only: open")
     return "; ".join(uit)
+
+
+def eindoordeel(rij: dict, c: dict, paren: pd.DataFrame) -> tuple[str, str]:
+    """One word per station (ANALYSIS_PLAN, homogeneity rule):
+      SUSPECT  a change at the station itself is shown: the neighbours put a
+               step at this station (part D), or a step in C falls within 6
+               months of another station ID at the same place starting or
+               ending (part A);
+      CHECK    a step in C whose cause is open, or a step against a neighbour
+               where it cannot be told which of the two changed: look at the
+               figure and the station history, then decide;
+      OK       no step, only a change in reporting (B) or another ID (A), or
+               a step that the neighbours put on ERA5/weather.
+    A large difference between station and ERA5 is never a reason: that is
+    what THALASSA measures."""
+    icao, waarom = rij["icao"], []
+    mijn = paren[(paren.a == icao) | (paren.b == icao)] if not paren.empty else paren
+    for _, p in mijn.iterrows():
+        for n, tekst in REEKSEN:
+            if p[f"d_{n}_vlag"] and p[f"d_{n}_wie"] == icao:
+                waarom.append(f"neighbours put a step in the {tekst} at this station ({p[f'd_{n}_breuk']})")
+    for d in [w for w in str(rij.get("a_wissel") or "").split(";") if w]:
+        for n, tekst in REEKSEN:
+            if c.get(f"c_{n}_vlag") and maanden_tussen(c.get(f"c_{n}_breuk"), d) <= 6:
+                waarom.append(f"step in the {tekst} ({c[f'c_{n}_breuk']}) when another station ID here starts/ends ({d})")
+    if waarom:
+        return "SUSPECT", "; ".join(dict.fromkeys(waarom))
+    open_ = [t for n, t in REEKSEN if c.get(f"c_{n}_vlag")
+             and f"{n}: ERA5/weather" not in str(rij.get("oorzaak"))]
+    vraag = list(dict.fromkeys(f"{p.a}-{p.b} {t}" for _, p in mijn.iterrows() for n, t in REEKSEN
+                               if p[f"d_{n}_vlag"] and p[f"d_{n}_wie"] == "?"))
+    if open_ or vraag:
+        return "CHECK", "; ".join([f"step in station - ERA5 ({', '.join(open_)}), cause open"] * bool(open_)
+                                  + [f"step against a neighbour, not known which changed: {', '.join(vraag)}"] * bool(vraag))
+    if c.get("c_vlag"):
+        return "OK", "step in station - ERA5 that the neighbours put on ERA5/weather"
+    return "OK", ""
 
 
 # ------------------------------------------------------------------ figure
@@ -397,13 +436,27 @@ def controleer(werk: Path, lijst: Path, offline: bool = True):
         # D flag only for the station that changed, or when it cannot be told which of the two
         rij["d_vlag"] = bool(not paren.empty and any(
             p[f"d_{n}_vlag"] and p[f"d_{n}_wie"] in (rij["icao"], "?")
-            for _, p in paren[(paren.a == rij["icao"]) | (paren.b == rij["icao"])].iterrows() for n in ("max", "min")))
+            for _, p in paren[(paren.a == rij["icao"]) | (paren.b == rij["icao"])].iterrows() for n, _ in REEKSEN))
         rij["vlaggen"] = "".join(k for k in "abcd" if rij.get(f"{k}_vlag"))
-        print(f"   {rij['icao']:5} {rij['vlaggen'] or '-'}")
+        rij["oordeel"], rij["oordeel_waarom"] = eindoordeel(rij, alle_c[rij["icao"]], paren)
+        print(f"   {rij['icao']:5} {rij['oordeel']:8} {rij['vlaggen'] or '-'}")
     df = pd.DataFrame(rijen)
     df.to_csv(uit / "homogeniteit.csv", index=False)
 
-    regels = [f"THALASSA - homogeneity check, {len(df)} stations, seasons {j0}-{j1}",
+    regels = [f"THALASSA - homogeneity check, {len(df)} stations, seasons {j0}-{j1}", ""]
+    for woord, uitleg in (("SUSPECT", "a change at the station itself is shown"),
+                          ("CHECK", "look at the figure and the station history, then decide"),
+                          ("OK", "")):
+        g = df[df.oordeel == woord]
+        regels.append(f"{woord} ({len(g)})" + (f" - {uitleg}" if uitleg else "") + ":")
+        if woord == "OK":
+            regels.append("   " + (", ".join(g.icao) or "-"))
+        else:
+            regels += [f"   {r.icao:5} {r.naam} ({r.zone}, {r.rol}): {r.oordeel_waarom}" for _, r in g.iterrows()] or ["   -"]
+        regels.append("")
+    regels += ["Rule (ANALYSIS_PLAN): a station is dropped only for a shown change at the station itself, never because",
+               "station and ERA5 differ much. CHECK stations stay in unless the author finds such a change.", "",
+               "Details per station", "-------------------",
               "A = other station ID nearby / record ends early (isd-history)",
               "B = change in reporting (share of tenths, hours per day)",
               f"C = step in station - ERA5, daily max, min or range (SNHT, AR(1), 95 %, step >= {STAP_C} C,",
@@ -416,15 +469,15 @@ def controleer(werk: Path, lijst: Path, offline: bool = True):
                 regels.append(f"   {k.upper()}: {r[f'{k}_opmerking']}")
         if r.get("d_vlag"):
             for _, p in paren[((paren.a == r.icao) | (paren.b == r.icao)) & paren.d_vlag].iterrows():
-                deel = "; ".join(f"daily {n}: step {p[f'd_{n}_stap']:+.2f} C from {p[f'd_{n}_breuk']}, changed: "
+                deel = "; ".join(f"{t}: step {p[f'd_{n}_stap']:+.2f} C from {p[f'd_{n}_breuk']}, changed: "
                                  + ("one of the two" if p[f"d_{n}_wie"] == "?" else p[f"d_{n}_wie"])
-                                 for n in ("max", "min") if p[f"d_{n}_vlag"])
+                                 for n, t in REEKSEN if p[f"d_{n}_vlag"])
                 regels.append(f"   D: {p.a} - {p.b} ({p.km} km): {deel}")
         if r.get("oorzaak"):
             regels.append(f"   Cause: {r.oorzaak}")
         regels.append("")
     zonder = df[df.vlaggen == ""].icao.tolist()
-    regels.append(f"No flags ({len(zonder)}): " + ", ".join(zonder))
+    regels.append(f"No flags at all ({len(zonder)}): " + ", ".join(zonder))
     regels.append(f"Pairs within {PAAR_KM:.0f} km: {len(paren)}, of which with a step: "
                   f"{int(paren.d_vlag.sum()) if not paren.empty else 0}.")
     nog = df[df.get("c_opmerking", pd.Series("", index=df.index)).astype(str).str.startswith("no ERA5")].icao.tolist()
