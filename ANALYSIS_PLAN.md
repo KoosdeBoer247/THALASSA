@@ -83,7 +83,7 @@ January 2027), which will be an independent comparison afterwards.
 | `07_knmi.py` | d55b9a007782b005 (version 1.4) |
 | `08_rapport.py` | 80f635e265cd1020 |
 | `09_oude_data_omzetten.py` | e7e7bd6146f70ce0 |
-| `10_homogeniteit.py` | bac2849bb7dd6cec (version 1.2, new; quality check, flags only) |
+| `10_homogeniteit.py` | 60e4e74cd96f1f60 (version 1.5; quality check, flags only) |
 | `thalassa_config.json` | 71b802760f56f96e (version 1.3) |
 | `tests/test_thalassa.py` | ae86c4a287a6e3d8 (version 1.3) |
 | `thalassa/__init__.py` | e3b0c44298fc1c14 |

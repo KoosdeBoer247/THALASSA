@@ -1,37 +1,52 @@
 """Step 1c - homogeneity check of the selected stations (quality check, not
 part of the frozen analysis; it flags, the author decides).
 
-Three independent checks per station, over the study years:
+Four checks per station, over the seasons of the study years:
 
   A  metadata   NOAA isd-history: other station IDs with the same ICAO code
                 or within 2 km that were active in the study years (a new ID
                 usually means a move or a new instrument), and stations
                 whose record ends before the last study year.
-  B  reporting  from the ISD-Lite observations already in the cache: hours
-                with an observation per day and the share of values with
-                tenths of a degree, per month. A sudden change means the
-                reports came from another source (e.g. METAR in whole C
-                instead of SYNOP in tenths), often with a move or a new
-                instrument. Flag: share of tenths changes by >= 0.4, or
-                hours per day halve or double, between two 6-month blocks.
-  C  break test relative to ERA5 (needs step 2): monthly mean of (station
-                daily maximum - ERA5 daily maximum, uncorrected), seasonal
-                cycle removed; SNHT (Alexandersson) for one step change,
-                critical value by Monte Carlo for the series length. Same
-                for the daily minimum. ERA5 is the reference series: a
-                constant coastal error does not give a step, a move or new
-                instrument does. Flag: T above the 95 % critical value and
-                a step of >= 0.5 C.
+  B  reporting  from the ISD-Lite observations in the cache: hours with an
+                observation per day and the share of values with tenths of a
+                degree, per 6-month block. A sudden change means the reports
+                came from another source (e.g. METAR in whole C instead of
+                SYNOP in tenths). Flag: share of tenths changes by >= 0.4, or
+                hours per day halve or double.
+  C  break test relative to ERA5 (needs step 2): monthly mean of station -
+                ERA5 (uncorrected) for the daily maximum, the daily minimum
+                and the daily range (maximum - minimum), seasonal cycle
+                removed. A new screen or a move changes the maximum, the
+                minimum and the range differently, so each is tested on its
+                own. SNHT (Alexandersson) for one step, no break in the first
+                and last 6 months (the test favours the ends), critical
+                value (95 %) by Monte Carlo with AR(1) noise of the series'
+                own month-to-month correlation. Flag: T above it and a step
+                of >= 0.5 C in at least one of the three.
+  D  pairs      station - station, no ERA5 involved (works after step 1):
+                for every two stations within 75 km, the monthly mean
+                difference of their daily maximum and minimum, tested as in
+                C. A step there is a change at one of the two stations.
+                For a station flagged in C the script then judges the cause:
+                  station    the difference with a neighbour steps at the
+                             same time (within 3 months);
+                  ERA5/weer  a neighbour steps the same way in station -
+                             ERA5 at the same time, and their difference
+                             does not;
+                  open       no neighbour, or neither of the above.
 
-Use:  python 10_homogeniteit.py          (after step 1; part C after step 2)
+A step in station - ERA5 can be a change of the station, a local shift of
+ERA5, or a season with other weather (the coastal error depends on the
+wind). Only a change of the station is a reason to drop it.
+
+Use:  python 10_homogeniteit.py          (A, B, D after step 1; C after step 2)
       python 10_homogeniteit.py --zelftest
-Output in <werk>/homogeniteit: homogeniteit.csv, homogeniteit_verslag.txt
-and a figure per station with a flag in part C.
+Output in <werk>/homogeniteit: homogeniteit.csv, homogeniteit_paren.csv,
+homogeniteit_verslag.txt and a figure per station or pair with a flag in C or D.
 """
 from __future__ import annotations
 
 import argparse
-import math
 import sys
 from pathlib import Path
 
@@ -39,60 +54,126 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from thalassa import noaa  # noqa: E402
+from thalassa import noaa, seizoen  # noqa: E402
 from thalassa.config import CONFIG, werkmap  # noqa: E402
 
 C = CONFIG
-STAP_C = 0.5          # minimum step size for a flag in part C (C)
+STAP_C = 0.5          # minimum step size for a flag in parts C and D (C)
 TIENDEN_SPRONG = 0.4  # change of the share of tenths for a flag in part B
-STRAAL_KM = 2.0
+STRAAL_KM = 2.0       # part A: other station IDs within this distance
+RAND = 6              # parts C, D: no break in the first and last 6 months
+PAAR_KM = 75.0        # part D: pairs of stations within this distance
+SAMEN_MND = 3         # part D: breaks within this many months count as the same time
+REEKSEN = (("max", "daily maximum"), ("min", "daily minimum"), ("bereik", "daily range"))
 
 
 # ------------------------------------------------------------------ helpers
 def km(lat1, lon1, lat2, lon2):
-    return 111.2 * np.hypot(lat2 - lat1, (lon2 - lon1) * np.cos(np.radians((lat1 + lat2) / 2)))
+    dlon = (np.asarray(lon2) - lon1 + 180) % 360 - 180
+    return 111.2 * np.hypot(np.asarray(lat2) - lat1, dlon * np.cos(np.radians((lat1 + np.asarray(lat2)) / 2)))
 
 
-def snht(x: np.ndarray):
+def _snht_rijen(x: np.ndarray, rand: int):
+    """SNHT statistic for every row of x (2-D); breaks only between `rand`
+    values from each end. Returns (T_max per row, index after the break)."""
+    n = x.shape[1]
+    z = (x - x.mean(axis=1, keepdims=True)) / x.std(axis=1, ddof=1, keepdims=True)
+    c = np.cumsum(z, axis=1)
+    k = np.arange(1, n)
+    t = k * (c[:, :-1] / k) ** 2 + (n - k) * ((c[:, -1:] - c[:, :-1]) / (n - k)) ** 2
+    t[:, : max(rand - 1, 0)] = -np.inf
+    t[:, n - rand:] = -np.inf
+    i = np.argmax(t, axis=1)
+    return t[np.arange(len(t)), i], i + 1
+
+
+def snht(x: np.ndarray, rand: int = RAND):
     """Standard normal homogeneity test (Alexandersson 1986) for one shift.
     Returns (T_max, index of the first value after the break)."""
     x = np.asarray(x, float)
-    n = len(x)
-    if n < 10 or np.nanstd(x) == 0:
+    if len(x) < 2 * rand + 2 or np.std(x) == 0:
         return 0.0, None
-    z = (x - x.mean()) / x.std(ddof=1)
-    c = np.cumsum(z)
-    k = np.arange(1, n)
-    z1 = c[:-1] / k
-    z2 = (c[-1] - c[:-1]) / (n - k)
-    t = k * z1 ** 2 + (n - k) * z2 ** 2
-    i = int(np.argmax(t))
-    return float(t[i]), i + 1
+    t, i = _snht_rijen(x[None, :], rand)
+    return float(t[0]), int(i[0])
 
 
-_KRIT: dict[int, float] = {}
+def ar1(an: pd.Series) -> float:
+    """Month-to-month correlation, only over months that follow each other
+    (the gap between two northern seasons does not count)."""
+    idx = an.index.to_period("M")
+    volgt = np.asarray((idx[1:] - idx[:-1]).map(lambda d: d.n)) == 1
+    if volgt.sum() < 8:
+        return 0.0
+    a, b = an.to_numpy()[:-1][volgt], an.to_numpy()[1:][volgt]
+    r = np.corrcoef(a, b)[0, 1]
+    return float(np.clip(np.nan_to_num(r), 0.0, 0.9))
 
 
-def snht_kritiek(n: int, p=0.95, herhaal=2000) -> float:
-    """95 % critical value of SNHT for series length n (Monte Carlo, white
-    noise, fixed seed so the result is reproducible)."""
-    if n not in _KRIT:
-        rng = np.random.default_rng(12345 + n)
-        _KRIT[n] = float(np.quantile([snht(rng.standard_normal(n))[0] for _ in range(herhaal)], p))
-    return _KRIT[n]
+_KRIT: dict = {}
 
 
-def breuktest(maand: pd.Series):
-    """SNHT on a monthly series (seasonal cycle removed). Returns dict."""
+def snht_kritiek(n: int, phi: float = 0.0, p=0.95, herhaal=2000, rand: int = RAND) -> float:
+    """95 % critical value of SNHT for length n and AR(1) noise with
+    correlation phi (Monte Carlo, fixed seed: reproducible)."""
+    phi = round(phi / 0.05) * 0.05
+    sleutel = (n, phi, rand)
+    if sleutel not in _KRIT:
+        rng = np.random.default_rng(12345 + n + int(phi * 100))
+        e = rng.standard_normal((herhaal, n))
+        x = np.empty_like(e)
+        x[:, 0] = e[:, 0]
+        for j in range(1, n):
+            x[:, j] = phi * x[:, j - 1] + np.sqrt(1 - phi ** 2) * e[:, j]
+        _KRIT[sleutel] = float(np.quantile(_snht_rijen(x, rand)[0], p))
+    return _KRIT[sleutel]
+
+
+def breuktest(maand: pd.Series) -> dict:
+    """SNHT on a monthly series (seasonal cycle removed)."""
     m = maand.dropna()
+    leeg = dict(n=len(m), phi=np.nan, T=np.nan, krit=np.nan, breuk=None, stap=np.nan, vlag=False)
     if len(m) < 24:
-        return dict(n=len(m), T=np.nan, krit=np.nan, breuk=None, stap=np.nan, vlag=False)
+        return leeg
     an = m - m.groupby(m.index.month).transform("mean")
     t, i = snht(an.to_numpy())
-    krit = snht_kritiek(len(an))
-    stap = float(an.iloc[i:].mean() - an.iloc[:i].mean()) if i else np.nan
-    return dict(n=len(an), T=round(t, 1), krit=round(krit, 1), breuk=str(an.index[i].strftime("%Y-%m")) if i else None,
-                stap=round(stap, 2), vlag=bool(t > krit and abs(stap) >= STAP_C))
+    if i is None:
+        return leeg
+    rest = an.copy()                     # correlation of the series without the step itself:
+    rest.iloc[:i] -= an.iloc[:i].mean()   # a real step would otherwise look like correlated
+    rest.iloc[i:] -= an.iloc[i:].mean()   # noise and raise its own threshold
+    phi = ar1(rest)
+    krit = snht_kritiek(len(an), phi)
+    stap = float(an.iloc[i:].mean() - an.iloc[:i].mean())
+    return dict(n=len(an), phi=round(phi, 2), T=round(t, 1), krit=round(krit, 1),
+                breuk=an.index[i].strftime("%Y-%m"), stap=round(stap, 2),
+                vlag=bool(t > krit and abs(stap) >= STAP_C))
+
+
+def dagwaarden(uur: pd.Series, lon: float, soort: str, jaren) -> pd.DataFrame:
+    """Daily maximum and minimum in local solar time, days with >= 20 hours,
+    inside the station's seasons of the study years."""
+    uur = uur.dropna()
+    if uur.empty:
+        return pd.DataFrame(columns=["max", "min"])
+    dag = (uur.index + pd.to_timedelta(lon / 15.0, unit="h")).floor("D")
+    g = uur.groupby(dag)
+    d = pd.DataFrame({"n": g.size(), "max": g.max(), "min": g.min()})
+    d = d[(d.n >= 20) & seizoen.in_seizoen(d.index, soort, jaren)]
+    return d[["max", "min"]]
+
+
+def maandreeks(dag: pd.Series) -> pd.Series:
+    m = dag.groupby(dag.index.to_period("M")).agg(["mean", "size"])
+    r = m["mean"].where(m["size"] >= 15)
+    r.index = r.index.to_timestamp()
+    return r
+
+
+def maanden_tussen(a: str | None, b: str | None) -> float:
+    if not a or not b:
+        return np.inf
+    pa, pb = pd.Period(a, "M"), pd.Period(b, "M")
+    return abs((pa - pb).n)
 
 
 # ------------------------------------------------------------------ part A
@@ -137,57 +218,148 @@ def deel_b(s: pd.Series) -> dict:
                 b_opmerking="; ".join(opm), b_vlag=bool(opm))
 
 
+
+
 # ------------------------------------------------------------------ part C
-def deel_c(werk: Path, r, figmap: Path | None) -> dict:
+def deel_c(werk: Path, r, soort: str, jaren, figmap: Path | None) -> tuple[dict, dict]:
     p = werk / "stations" / f"station_{r.icao}.csv.gz"
     if not p.exists():
-        return dict(c_opmerking="no ERA5 yet (step 2)", c_vlag=False)
+        return dict(c_opmerking="no ERA5 yet (step 2)", c_vlag=False), {}
     x = pd.read_csv(p, parse_dates=["tijd_utc"], index_col="tijd_utc", usecols=["tijd_utc", "T_obs", "T_cel"])
     x = x[x.T_obs.notna() & x.T_cel.notna()]
-    dag = (x.index + pd.to_timedelta(float(r.lon) / 15.0, unit="h")).floor("D")
-    g = x.groupby(dag)
-    dm = pd.DataFrame({"n": g.size(), "obs_max": g.T_obs.max(), "era_max": g.T_cel.max(),
-                       "obs_min": g.T_obs.min(), "era_min": g.T_cel.min()})
-    dm = dm[dm.n >= 20]
+    o, e = dagwaarden(x.T_obs, r.lon, soort, jaren), dagwaarden(x.T_cel, r.lon, soort, jaren)
+    v = o.join(e, lsuffix="_o", rsuffix="_e", how="inner")
+    dagreeks = {"max": v.max_o - v.max_e, "min": v.min_o - v.min_e,
+                "bereik": (v.max_o - v.min_o) - (v.max_e - v.min_e)}
     uit, reeksen = {}, {}
-    for naam in ("max", "min"):
-        d = dm[f"obs_{naam}"] - dm[f"era_{naam}"]
-        mnd = d.groupby(d.index.to_period("M")).agg(["mean", "size"])
-        reeks = mnd["mean"].where(mnd["size"] >= 15)
-        reeks.index = reeks.index.to_timestamp()
-        reeksen[naam] = reeks
-        b = breuktest(reeks)
-        uit.update({f"c_{naam}_{k}": v for k, v in b.items()})
-    vlag = bool(uit["c_max_vlag"] or uit["c_min_vlag"])
-    uit["c_vlag"] = vlag
-    uit["c_opmerking"] = "; ".join(f"daily {n}: step {uit[f'c_{n}_stap']:+.2f} C from {uit[f'c_{n}_breuk']} "
-                                   f"(T {uit[f'c_{n}_T']} > {uit[f'c_{n}_krit']})"
-                                   for n in ("max", "min") if uit[f"c_{n}_vlag"])
+    for naam, _ in REEKSEN:
+        reeksen[naam] = maandreeks(dagreeks[naam])
+        uit.update({f"c_{naam}_{k}": w for k, w in breuktest(reeksen[naam]).items()})
+    vlag = any(uit[f"c_{n}_vlag"] for n, _ in REEKSEN)
+    opm = [f"{tekst}: step {uit[f'c_{n}_stap']:+.2f} C from {uit[f'c_{n}_breuk']} "
+           f"(T {uit[f'c_{n}_T']} > {uit[f'c_{n}_krit']})" for n, tekst in REEKSEN if uit[f"c_{n}_vlag"]]
+    if uit["c_max_vlag"] and uit["c_min_vlag"] and np.sign(uit["c_max_stap"]) == np.sign(uit["c_min_stap"]) \
+            and maanden_tussen(uit["c_max_breuk"], uit["c_min_breuk"]) <= SAMEN_MND:
+        opm.append("maximum and minimum step together, the same way (typical of a new sensor)")
+    uit.update(c_vlag=vlag, c_opmerking="; ".join(opm))
     if vlag and figmap is not None:
-        teken(r, reeksen, uit, figmap / f"homogeniteit_{r.icao}.png")
-    return uit
+        teken(f"{r.icao} {r.naam} - station minus ERA5", reeksen, uit, "c", figmap / f"homogeniteit_{r.icao}.png")
+    return uit, reeksen
 
 
-def teken(r, reeksen, uit, pad: Path):
+# ------------------------------------------------------------------ part D
+def deel_d(st: pd.DataFrame, obs: dict, soorten: dict, jaren, figmap: Path | None) -> pd.DataFrame:
+    rijen = []
+    dag = {i: dagwaarden(obs[i], st.loc[i, "lon"], soorten[i], jaren) for i in st.index}
+    for ia in st.index:
+        for ib in st.index:
+            if ib <= ia:
+                continue
+            a, b = st.loc[ia], st.loc[ib]
+            afst = float(km(a.lat, a.lon, b.lat, b.lon))
+            if afst > PAAR_KM:
+                continue
+            v = dag[ia].join(dag[ib], lsuffix="_a", rsuffix="_b", how="inner")
+            rij = dict(a=a.icao, b=b.icao, km=round(afst, 1), type_a=a.type, type_b=b.type, dagen=len(v))
+            reeksen = {}
+            for naam in ("max", "min"):
+                reeksen[naam] = maandreeks(v[f"{naam}_a"] - v[f"{naam}_b"]) if len(v) else pd.Series(dtype=float)
+                rij.update({f"d_{naam}_{k}": w for k, w in breuktest(reeksen[naam]).items()})
+            rij["d_vlag"] = bool(rij["d_max_vlag"] or rij["d_min_vlag"])
+            rijen.append(rij)
+            if rij["d_vlag"] and figmap is not None:
+                teken(f"{a.icao} minus {b.icao} ({afst:.0f} km) - station minus station", reeksen, rij, "d",
+                      figmap / f"homogeniteit_paar_{a.icao}_{b.icao}.png")
+    return pd.DataFrame(rijen)
+
+
+def schuldige(paren: pd.DataFrame, alle_c: dict) -> pd.DataFrame:
+    """Per pair with a step: which of the two stations changed. The station
+    that steps against more of its neighbours at the same time; else the one
+    that also steps in station - ERA5 then; else unknown (one of the two)."""
+    if paren.empty:
+        return paren
+    paren = paren.copy()
+    for naam in ("max", "min"):
+        wie = []
+        for _, p in paren.iterrows():
+            if not p[f"d_{naam}_vlag"]:
+                wie.append("")
+                continue
+            tel = {}
+            for x in (p.a, p.b):
+                q = paren[((paren.a == x) | (paren.b == x)) & paren[f"d_{naam}_vlag"]]
+                tel[x] = int(sum(maanden_tussen(b, p[f"d_{naam}_breuk"]) <= SAMEN_MND for b in q[f"d_{naam}_breuk"]))
+            if tel[p.a] != tel[p.b]:
+                wie.append(max(tel, key=tel.get))
+                continue
+            c = {x: bool(alle_c.get(x, {}).get(f"c_{naam}_vlag")) and
+                 maanden_tussen(alle_c[x].get(f"c_{naam}_breuk"), p[f"d_{naam}_breuk"]) <= SAMEN_MND for x in (p.a, p.b)}
+            wie.append(p.a if c[p.a] and not c[p.b] else p.b if c[p.b] and not c[p.a] else "?")
+        paren[f"d_{naam}_wie"] = wie
+    return paren
+
+
+def oordeel(icao: str, c: dict, paren: pd.DataFrame, alle_c: dict) -> str:
+    """Cause of a part-C flag, from the neighbours (part D)."""
+    if not c.get("c_vlag"):
+        return ""
+    if paren.empty:
+        return "open: no neighbour within 75 km"
+    mijn = paren[(paren.a == icao) | (paren.b == icao)]
+    if mijn.empty:
+        return "open: no neighbour within 75 km"
+    uit = []
+    for naam in ("max", "min"):
+        if not c.get(f"c_{naam}_vlag"):
+            continue
+        breuk, stap = c[f"c_{naam}_breuk"], c[f"c_{naam}_stap"]
+        station, era5 = [], []
+        for _, p in mijn.iterrows():
+            buur = p.b if p.a == icao else p.a
+            if p[f"d_{naam}_vlag"] and maanden_tussen(p[f"d_{naam}_breuk"], breuk) <= SAMEN_MND:
+                station.append(buur)
+                continue
+            cb = alle_c.get(buur, {})
+            if cb.get(f"c_{naam}_vlag") and maanden_tussen(cb.get(f"c_{naam}_breuk"), breuk) <= SAMEN_MND \
+                    and np.sign(cb.get(f"c_{naam}_stap", 0)) == np.sign(stap):
+                era5.append(buur)
+        if station:
+            uit.append(f"{naam}: station (difference with {', '.join(station)} steps at the same time)")
+        elif era5:
+            uit.append(f"{naam}: ERA5/weather ({', '.join(era5)} steps the same way, their difference does not)")
+        else:
+            uit.append(f"{naam}: open")
+    if not uit:      # only the daily range flagged
+        uit.append("range only: open")
+    return "; ".join(uit)
+
+
+# ------------------------------------------------------------------ figure
+def teken(titel, reeksen, uit, deel, pad: Path):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    fig, ax = plt.subplots(2, 1, figsize=(11, 6.5), sharex=True)
-    for a, naam in zip(ax, ("max", "min")):
-        s = reeksen[naam]
+    namen = [n for n, _ in REEKSEN if n in reeksen]
+    tekst = dict(REEKSEN)
+    fig, ax = plt.subplots(len(namen), 1, figsize=(11, 3.1 * len(namen)), sharex=True, squeeze=False)
+    for a, naam in zip(ax[:, 0], namen):
+        s = reeksen[naam].dropna()
         an = s - s.groupby(s.index.month).transform("mean")
         a.plot(an.index, an.values, "o-", ms=3, lw=1, color="#3b6ea5")
         a.axhline(0, color="grey", lw=0.6)
-        if uit[f"c_{naam}_breuk"]:
-            b = pd.Timestamp(uit[f"c_{naam}_breuk"])
-            a.axvline(b, color="#c0392b" if uit[f"c_{naam}_vlag"] else "#999999", ls="--")
-            for deel, kl in ((an[an.index < b], "#c0392b"), (an[an.index >= b], "#c0392b")):
-                if len(deel):
-                    a.hlines(deel.mean(), deel.index[0], deel.index[-1], color=kl, lw=2)
-        a.set_ylabel(f"station - ERA5\ndaily {naam} (C)", fontsize=12)
-        a.set_title(f"daily {naam}: T = {uit[f'c_{naam}_T']} (95 %: {uit[f'c_{naam}_krit']}), "
-                    f"step {uit[f'c_{naam}_stap']:+.2f} C", fontsize=12)
-    fig.suptitle(f"{r.icao} {r.naam} - monthly mean, seasonal cycle removed", fontsize=14)
+        b, vl = uit.get(f"{deel}_{naam}_breuk"), uit.get(f"{deel}_{naam}_vlag")
+        if b:
+            bt = pd.Timestamp(b)
+            kleur = "#c0392b" if vl else "#999999"
+            a.axvline(bt, color=kleur, ls="--")
+            for stuk in (an[an.index < bt], an[an.index >= bt]):
+                if len(stuk):
+                    a.hlines(stuk.mean(), stuk.index[0], stuk.index[-1], color=kleur, lw=2)
+        a.set_ylabel(f"{tekst[naam]} (C)", fontsize=12)
+        a.set_title(f"{tekst[naam]}: T = {uit.get(f'{deel}_{naam}_T')} (95 %: {uit.get(f'{deel}_{naam}_krit')}), "
+                    f"step {uit.get(f'{deel}_{naam}_stap', float('nan')):+.2f} C", fontsize=12)
+    fig.suptitle(titel + " - monthly mean, seasonal cycle removed", fontsize=14)
     fig.tight_layout()
     fig.savefig(pad, dpi=110)
     plt.close(fig)
@@ -205,58 +377,107 @@ def controleer(werk: Path, lijst: Path, offline: bool = True):
     except SystemExit:
         hist = None
     st = pd.read_csv(lijst, dtype={"usaf": str, "wban": str})
-    rijen = []
-    for _, r in st.iterrows():
-        s = noaa.waarnemingen(r.usaf, r.wban, jaren, cache)
+    rijen, obs, soorten, alle_c = [], {}, {}, {}
+    for i, r in st.iterrows():
+        soorten[i] = seizoen.soort(r.lat, r.koppen)
+        kj = seizoen.kalenderjaren(jaren, soorten[i])
+        obs[i] = noaa.waarnemingen(r.usaf, r.wban, kj, cache)
         rij = dict(icao=r.icao, naam=r.naam, zone=r.zone, type=r.type, rol=r.rol)
         rij.update(deel_a(r, hist, j0, j1))
-        rij.update(deel_b(s))
-        rij.update(deel_c(werk, r, uit))
-        rij["vlaggen"] = "".join(k for k in "abc" if rij.get(f"{k}_vlag"))
+        rij.update(deel_b(obs[i][obs[i].index.year.isin(jaren)]))
+        c, _ = deel_c(werk, r, soorten[i], jaren, uit)
+        rij.update(c)
+        alle_c[r.icao] = c
         rijen.append(rij)
-        print(f"   {r.icao:5} {rij['vlaggen'] or '-'}")
+    print("   part D: pairs of stations within 75 km ...")
+    paren = schuldige(deel_d(st, obs, soorten, jaren, uit), alle_c)
+    paren.to_csv(uit / "homogeniteit_paren.csv", index=False)
+    for rij in rijen:
+        rij["oorzaak"] = oordeel(rij["icao"], alle_c[rij["icao"]], paren, alle_c)
+        # D flag only for the station that changed, or when it cannot be told which of the two
+        rij["d_vlag"] = bool(not paren.empty and any(
+            p[f"d_{n}_vlag"] and p[f"d_{n}_wie"] in (rij["icao"], "?")
+            for _, p in paren[(paren.a == rij["icao"]) | (paren.b == rij["icao"])].iterrows() for n in ("max", "min")))
+        rij["vlaggen"] = "".join(k for k in "abcd" if rij.get(f"{k}_vlag"))
+        print(f"   {rij['icao']:5} {rij['vlaggen'] or '-'}")
     df = pd.DataFrame(rijen)
     df.to_csv(uit / "homogeniteit.csv", index=False)
 
-    regels = [f"THALASSA - homogeneity check, {len(df)} stations, {j0}-{j1}",
+    regels = [f"THALASSA - homogeneity check, {len(df)} stations, seasons {j0}-{j1}",
               "A = other station ID nearby / record ends early (isd-history)",
               "B = change in reporting (share of tenths, hours per day)",
-              f"C = step in station - ERA5 (SNHT, 95 %, step >= {STAP_C} C)", ""]
+              f"C = step in station - ERA5, daily max, min or range (SNHT, AR(1), 95 %, step >= {STAP_C} C,",
+              f"    no break in the first/last {RAND} months)",
+              f"D = step in station - station for a neighbour within {PAAR_KM:.0f} km", ""]
     for _, r in df[df.vlaggen != ""].iterrows():
         regels.append(f"{r.icao} {r.naam} ({r.zone}, {r.type}, {r.rol}) - flags {r.vlaggen.upper()}")
         for k in "abc":
             if r.get(f"{k}_vlag"):
                 regels.append(f"   {k.upper()}: {r[f'{k}_opmerking']}")
+        if r.get("d_vlag"):
+            for _, p in paren[((paren.a == r.icao) | (paren.b == r.icao)) & paren.d_vlag].iterrows():
+                deel = "; ".join(f"daily {n}: step {p[f'd_{n}_stap']:+.2f} C from {p[f'd_{n}_breuk']}, changed: "
+                                 + ("one of the two" if p[f"d_{n}_wie"] == "?" else p[f"d_{n}_wie"])
+                                 for n in ("max", "min") if p[f"d_{n}_vlag"])
+                regels.append(f"   D: {p.a} - {p.b} ({p.km} km): {deel}")
+        if r.get("oorzaak"):
+            regels.append(f"   Cause: {r.oorzaak}")
         regels.append("")
     zonder = df[df.vlaggen == ""].icao.tolist()
     regels.append(f"No flags ({len(zonder)}): " + ", ".join(zonder))
+    regels.append(f"Pairs within {PAAR_KM:.0f} km: {len(paren)}, of which with a step: "
+                  f"{int(paren.d_vlag.sum()) if not paren.empty else 0}.")
     nog = df[df.get("c_opmerking", pd.Series("", index=df.index)).astype(str).str.startswith("no ERA5")].icao.tolist()
     if nog:
         regels.append(f"Part C not yet possible (no ERA5, step 2) for {len(nog)} stations.")
     (uit / "homogeniteit_verslag.txt").write_text("\n".join(regels), encoding="utf-8")
     print("\n" + "\n".join(regels))
     print(f"\nOutput: {uit}")
-    return df
+    return df, paren
 
 
 def zelftest():
-    """Synthetic check: a station with a 1.0 C step must be flagged, one
-    without a step not; a switch from tenths to whole degrees must be seen."""
+    """Synthetic checks: a 1.0 C step is found, white noise and correlated
+    noise without a step are not flagged, a step in the first months is not
+    taken, a switch from tenths to whole degrees is seen, and a pair whose
+    one station moves is flagged in D."""
     rng = np.random.default_rng(1)
     idx = pd.date_range("2018-01-01", "2022-12-01", freq="MS")
-    seizoen = 0.8 * np.sin(2 * np.pi * idx.month / 12)
-    schoon = pd.Series(-0.6 + seizoen + rng.normal(0, 0.3, len(idx)), index=idx)
+    golf = 0.8 * np.sin(2 * np.pi * idx.month / 12)
+    schoon = pd.Series(-0.6 + golf + rng.normal(0, 0.3, len(idx)), index=idx)
     stap = schoon.copy()
     stap[stap.index >= "2020-07-01"] += 1.0
-    a, b = breuktest(schoon), breuktest(stap)
+    rand = schoon.copy()
+    rand[rand.index >= "2018-04-01"] += 1.0          # step after 3 months: at the edge
+    rood = np.zeros(len(idx))
+    for j in range(1, len(idx)):
+        rood[j] = 0.7 * rood[j - 1] + rng.normal(0, 0.3)
+    rood = pd.Series(golf + rood, index=idx)
+    a, b, e, f = breuktest(schoon), breuktest(stap), breuktest(rand), breuktest(rood)
     uren = pd.date_range("2018-01-01", "2022-12-31 23:00", freq="h")
     t = pd.Series(15 + rng.normal(0, 3, len(uren)), index=uren).round(1)
     t[t.index >= "2021-08-12"] = t[t.index >= "2021-08-12"].round(0)
     c = deel_b(t)
-    ok = (not a["vlag"]) and b["vlag"] and b["breuk"] in ("2020-06", "2020-07", "2020-08") and c["b_vlag"]
-    print(f"without step: T {a['T']} (95 % {a['krit']}), flag {a['vlag']}")
-    print(f"with 1.0 C step from 2020-07: T {b['T']}, break {b['breuk']}, step {b['stap']}, flag {b['vlag']}")
+    # pair: same weather, station B moves 0.9 C warmer at night from 2020-05
+    weer = 20 + 5 * np.sin(2 * np.pi * (uren.hour - 9) / 24) + np.repeat(rng.normal(0, 2, len(uren) // 24), 24)
+    ta = pd.Series(weer + rng.normal(0, 0.4, len(uren)), index=uren)
+    tb = pd.Series(weer + rng.normal(0, 0.4, len(uren)) - 0.5, index=uren)
+    nacht = (uren >= "2020-05-01") & ((uren.hour < 6) | (uren.hour > 20))
+    tb[nacht] += 1.2
+    st = pd.DataFrame({"icao": ["AAAA", "BBBB"], "lat": [10.0, 10.2], "lon": [0.0, 0.1],
+                       "type": ["kust", "landinwaarts"]})
+    paren = deel_d(st, {0: ta, 1: tb}, {0: "tropen", 1: "tropen"}, list(range(2018, 2023)), None)
+    d = paren.iloc[0]
+    ok = ((not a["vlag"]) and b["vlag"] and b["breuk"] in ("2020-06", "2020-07", "2020-08") and not e["vlag"]
+          and not f["vlag"] and c["b_vlag"] and d.d_min_vlag and not d.d_max_vlag
+          and maanden_tussen(d.d_min_breuk, "2020-05") <= 1)
+    print(f"white noise, no step: T {a['T']} (95 % {a['krit']}), flag {a['vlag']}")
+    print(f"1.0 C step from 2020-07: T {b['T']}, break {b['breuk']}, step {b['stap']}, flag {b['vlag']}")
+    print(f"1.0 C step after 3 months (edge): flag {e['vlag']}")
+    print(f"AR(1) noise phi 0.7, no step: T {f['T']} (95 % {f['krit']}, phi {f['phi']}), flag {f['vlag']}")
     print(f"tenths -> whole degrees from 2021-08: {c['b_opmerking']}")
+    print(f"pair, station B warmer at night from 2020-05: min flag {d.d_min_vlag} ({d.d_min_breuk}, "
+          f"{d.d_min_stap:+.2f} C), max flag {d.d_max_vlag}")
     print("SELF-TEST " + ("PASSED" if ok else "FAILED"))
     return ok
 

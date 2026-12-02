@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.5 – 2 December 2026
+- `10_homogeniteit.py`, part C: the daily maximum, minimum and range (max - min) are each tested on their own (a new
+  screen or a move changes them differently); no break in the first and last 6 months (the SNHT favours the ends);
+  critical value by Monte Carlo with AR(1) noise of the series' own month-to-month correlation, estimated without the
+  step itself; seasons as in `thalassa/seizoen.py`.
+- New part D: station - station for every two stations within 75 km (no ERA5 involved, works after step 1). Per
+  flagged pair it says which station changed where that can be told, and per station flagged in C the likely cause:
+  station, ERA5/weather (a neighbour steps the same way, their difference does not) or open.
+- `--zelftest` also checks the edge rule, correlated noise and a pair with one moved station.
+
 ## 1.4 – 1 December 2026 (review)
 No rule, measure or decision changed.
 - `config.laad_suite`: loads exactly the intended `era5_kustcorrectie.py` and prints its path and checksum. Before, a
