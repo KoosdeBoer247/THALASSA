@@ -348,7 +348,9 @@ def eindoordeel(rij: dict, c: dict, paren: pd.DataFrame) -> tuple[str, str]:
                where it cannot be told which of the two changed: look at the
                figure and the station history, then decide;
       OK       no step, only a change in reporting (B) or another ID (A), or
-               a step that the neighbours put on ERA5/weather.
+               a step that the neighbours put on ERA5/weather;
+      WAIT     nothing found so far, but part C could not run yet (no ERA5
+               from step 2): not yet fully checked.
     A large difference between station and ERA5 is never a reason: that is
     what THALASSA measures."""
     icao, waarom = rij["icao"], []
@@ -372,6 +374,8 @@ def eindoordeel(rij: dict, c: dict, paren: pd.DataFrame) -> tuple[str, str]:
                                   + [f"step against a neighbour, not known which changed: {', '.join(vraag)}"] * bool(vraag))
     if c.get("c_vlag"):
         return "OK", "step in station - ERA5 that the neighbours put on ERA5/weather"
+    if str(c.get("c_opmerking", "")).startswith("no ERA5"):
+        return "WAIT", "part C not yet possible (no ERA5 from step 2)"
     return "OK", ""
 
 
@@ -451,14 +455,17 @@ def controleer(werk: Path, lijst: Path, offline: bool = True):
     regels = [f"THALASSA - homogeneity check, {len(df)} stations, seasons {j0}-{j1}", ""]
     for woord, uitleg in (("SUSPECT", "a change at the station itself is shown"),
                           ("CHECK", "look at the figure and the station history, then decide"),
-                          ("OK", "")):
+                          ("OK", ""),
+                          ("WAIT", "nothing found so far, but not yet fully checked: no ERA5 yet (step 2)")):
         g = df[df.oordeel == woord]
         regels.append(f"{woord} ({len(g)})" + (f" - {uitleg}" if uitleg else "") + ":")
-        if woord == "OK":
+        if woord in ("OK", "WAIT"):
             regels.append("   " + (", ".join(g.icao) or "-"))
         else:
             regels += [f"   {r.icao:5} {r.naam} ({r.zone}, {r.rol}): {r.oordeel_waarom}" for _, r in g.iterrows()] or ["   -"]
         regels.append("")
+    if (df.oordeel == "WAIT").any():
+        regels += ["PROVISIONAL: run this check again when step 2 is complete; decide only after that run.", ""]
     regels += ["Rule (ANALYSIS_PLAN): a station is dropped only for a shown change at the station itself, never because",
                "station and ERA5 differ much. CHECK stations stay in unless the author finds such a change.", "",
                "Details per station", "-------------------",

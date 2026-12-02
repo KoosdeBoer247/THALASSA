@@ -9,7 +9,7 @@
   flagged pair it says which station changed where that can be told, and per station flagged in C the likely cause:
   station, ERA5/weather (a neighbour steps the same way, their difference does not) or open.
 - `--zelftest` also checks the edge rule, correlated noise and a pair with one moved station.
-- One word per station, at the top of the report: SUSPECT, CHECK or OK (see ANALYSIS_PLAN section 6b).
+- One word per station, at the top of the report: SUSPECT, CHECK, OK or WAIT (part C not yet possible) (see ANALYSIS_PLAN section 6b).
 - Figures of an earlier run are removed at the start; no line drawn across the months between two seasons;
   readable names in the cause line.
 - `ANALYSIS_PLAN.md` section 6b: the homogeneity rule. A station is never dropped because station and ERA5 differ
