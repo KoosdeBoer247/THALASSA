@@ -10,6 +10,8 @@
   station, ERA5/weather (a neighbour steps the same way, their difference does not) or open.
 - `--zelftest` also checks the edge rule, correlated noise and a pair with one moved station.
 - One word per station, at the top of the report: SUSPECT, CHECK or OK (see ANALYSIS_PLAN section 6b).
+- Figures of an earlier run are removed at the start; no line drawn across the months between two seasons;
+  readable names in the cause line.
 - `ANALYSIS_PLAN.md` section 6b: the homogeneity rule. A station is never dropped because station and ERA5 differ
   much; only for a shown change at the station itself. Decisions are recorded there before step 3.
 

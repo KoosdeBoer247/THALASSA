@@ -328,12 +328,13 @@ def oordeel(icao: str, c: dict, paren: pd.DataFrame, alle_c: dict) -> str:
             if cb.get(f"c_{naam}_vlag") and maanden_tussen(cb.get(f"c_{naam}_breuk"), breuk) <= SAMEN_MND \
                     and np.sign(cb.get(f"c_{naam}_stap", 0)) == np.sign(stap):
                 era5.append(buur)
+        tekst = dict(REEKSEN)[naam]
         if station:
-            uit.append(f"{naam}: station (difference with {', '.join(station)} steps at the same time)")
+            uit.append(f"{tekst}: station (difference with {', '.join(station)} steps at the same time)")
         elif era5:
-            uit.append(f"{naam}: ERA5/weather ({', '.join(era5)} steps the same way, their difference does not)")
+            uit.append(f"{tekst}: ERA5/weather ({', '.join(era5)} steps the same way, their difference does not)")
         else:
-            uit.append(f"{naam}: open")
+            uit.append(f"{tekst}: open")
     return "; ".join(uit)
 
 
@@ -363,7 +364,7 @@ def eindoordeel(rij: dict, c: dict, paren: pd.DataFrame) -> tuple[str, str]:
     if waarom:
         return "SUSPECT", "; ".join(dict.fromkeys(waarom))
     open_ = [t for n, t in REEKSEN if c.get(f"c_{n}_vlag")
-             and f"{n}: ERA5/weather" not in str(rij.get("oorzaak"))]
+             and f"{t}: ERA5/weather" not in str(rij.get("oorzaak"))]
     vraag = list(dict.fromkeys(f"{p.a}-{p.b} {t}" for _, p in mijn.iterrows() for n, t in REEKSEN
                                if p[f"d_{n}_vlag"] and p[f"d_{n}_wie"] == "?"))
     if open_ or vraag:
@@ -385,7 +386,9 @@ def teken(titel, reeksen, uit, deel, pad: Path):
     for a, naam in zip(ax[:, 0], namen):
         s = reeksen[naam].dropna()
         an = s - s.groupby(s.index.month).transform("mean")
-        a.plot(an.index, an.values, "o-", ms=3, lw=1, color="#3b6ea5")
+        gat = an.index.to_period("M").to_series().diff().map(lambda d: getattr(d, "n", 1)).to_numpy() > 1
+        for stuk in np.split(np.arange(len(an)), np.flatnonzero(gat)):    # one line per season
+            a.plot(an.index[stuk], an.values[stuk], "o-", ms=3, lw=1, color="#3b6ea5")
         a.axhline(0, color="grey", lw=0.6)
         b, vl = uit.get(f"{deel}_{naam}_breuk"), uit.get(f"{deel}_{naam}_vlag")
         if b:
@@ -408,6 +411,8 @@ def teken(titel, reeksen, uit, deel, pad: Path):
 def controleer(werk: Path, lijst: Path, offline: bool = True):
     uit = werk / "homogeniteit"
     uit.mkdir(exist_ok=True)
+    for oud in uit.glob("homogeniteit_*.png"):      # figures of an earlier run must not stay behind
+        oud.unlink()
     cache = werk / "noaa_cache"
     j0, j1 = C["jaren"]
     jaren = list(range(j0, j1 + 1))
