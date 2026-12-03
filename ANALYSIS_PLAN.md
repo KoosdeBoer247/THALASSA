@@ -141,6 +141,15 @@ before any later use beyond this exploration.
 Cost: about one Open-Meteo request per station and season (one variable); this runs after step 2 is complete, so
 that it does not take quota from step 2.
 
+Addition (version 1.7, 3 December 2026, still before any ERA5 dew point was fetched and before `11_indices.py` was
+ever run on real data): three sun indices are added, computed exactly as the Thermopoulos Data Engine does, with the
+suite's own `thermal_env.py` (unchanged copy in `suite/`): MRT = mean radiant temperature (globe temperature after
+Liljegren et al. 2008 from global radiation, sun elevation via pvlib, cloud, humidity and the wind at 1.5 m from a
+log profile with z0 = 0.03 m, then ISO 7726); WBGTz = 0.7·Tw + 0.2·Tglobe + 0.1·T (the suite's formula); UTCIz = UTCI
+with that MRT and the wind at 10 m. Global radiation and cloud come from ERA5 for the station values too (ISD-Lite has
+no radiation), so these sun indices show how the errors in temperature, dew point and wind work out in the sun through
+globe and MRT; the error in the ERA5 radiation itself is not measured. Measures, variants, days and reading as above.
+
 ## 7. Frozen files (sha256, first 16 characters)
 
 | File | sha256 |
@@ -155,7 +164,8 @@ that it does not take quota from step 2.
 | `08_rapport.py` | 80f635e265cd1020 |
 | `09_oude_data_omzetten.py` | e7e7bd6146f70ce0 |
 | `10_homogeniteit.py` | 43ce1ce89b4e7d1f (version 1.6.1; quality check, flags only) |
-| `11_indices.py` | f2b21c1c0a341934 (version 1.6; exploratory, section 6c) |
+| `11_indices.py` | c9f8e7089d66d77d (version 1.7; exploratory, section 6c) |
+| `suite/thermal_env.py` | 6bb9343bcc7d866e (version 1.7, unchanged copy, commit 4c03733) |
 | `tests/test_indices.py` | 2badaa07d0dfba89 (version 1.6, new) |
 | `thalassa_config.json` | 71b802760f56f96e (version 1.3) |
 | `tests/test_thalassa.py` | ae86c4a287a6e3d8 (version 1.3) |

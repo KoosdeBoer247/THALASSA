@@ -39,7 +39,7 @@ Python 3.10+, `numpy`, `pandas`, `scipy`, `matplotlib`, `global-land-mask`,
     pip install -r requirements.txt
 
 Everything else is included:
-- `suite/`: the two files THALASSA needs from the Thermopoulos suite
+- `suite/`: the three files THALASSA needs from the Thermopoulos suite
   (`era5_kustcorrectie.py` and its parameter file, commit 4c03733, unchanged;
   origin and checksums in `suite/BRON.md`);
 - `data/koppen_geiger_0p1.tif`: the Köppen–Geiger map of Beck et al. (2023),
@@ -64,7 +64,7 @@ In Spyder: open the script and press F5, or in the console
 | 1 | `01_selectie.py` | objective station selection, fit/test split, world map | NOAA |
 | – | *freeze* | record the checksum of `selectie/thalassa_stations.csv` in `ANALYSIS_PLAN.md` | – |
 | 1c | `10_homogeniteit.py` | homogeneity check: A other station IDs nearby, B change in reporting, C step in station − ERA5 for daily max, min and range (after step 2), D step in station − station for neighbours within 75 km, with the likely cause; flags only | none |
-| 1d | `11_indices.py` | exploratory: wet-bulb temperature, WBGT and UTCI (shade) from ERA5 against the station, raw and after the temperature correction, with dew-point and wind error separated (after step 2; ANALYSIS_PLAN 6c) | one extra ERA5 variable per station and season |
+| 1d | `11_indices.py` | exploratory: wet-bulb temperature, WBGT and UTCI (shade and sun, with the suite's MRT) from ERA5 against the station, raw and after the temperature correction, with dew-point and wind error separated (after step 2; ANALYSIS_PLAN 6c) | one extra ERA5 variable per station and season |
 | 1b | `09_oude_data_omzetten.py` | bring in stations fetched earlier (phase 4, step 1); not since version 1.3 (old season windows) | none |
 | 2 | `02_ophalen.py` | ERA5 per station, resumable; stops at the Open-Meteo daily limit | Open-Meteo |
 | 3 | `03_toets.py` | frozen step-1 test (cross-check) and the current suite per zone | none |

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.7 – 3 December 2026
+- `11_indices.py` also computes the mean radiant temperature (MRT), WBGT in the sun and UTCI in the sun, exactly as
+  the Thermopoulos Data Engine does (Liljegren globe, ISO 7726 MRT, wind at 1.5 m with z0 = 0.03 m), with the suite's
+  `thermal_env.py`, now included unchanged in `suite/` (commit 4c03733, see `suite/BRON.md`). Radiation comes from
+  ERA5 for the station values too, as ISD-Lite has none (ANALYSIS_PLAN section 6c, addition 1.7). Self-test extended.
+- `requirements.txt`: pvlib (sun elevation, as in the suite).
+- No frozen script, rule, measure or decision changed; `11_indices.py` has not yet been run on real data.
+
 ## 1.6.1 – 3 December 2026
 - `10_homogeniteit.py`: months that follow each other are now found from month numbers instead of pandas Period
   arithmetic. Older pandas versions printed many "overflow encountered in scalar multiply" warnings at the first month

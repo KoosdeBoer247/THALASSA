@@ -12,6 +12,17 @@ and wind (NOAA ISD-Lite):
   WBGTs   WBGT in the shade, approximated as 0.7*Tw + 0.3*T
   UTCIs   UTCI in the shade (mean radiant temperature = air temperature,
           wind at 10 m, pythermalcomfort)
+  MRT     mean radiant temperature in the sun, exactly as the Thermopoulos
+          Data Engine computes it (suite/thermal_env.py, unchanged copy):
+          globe temperature after Liljegren et al. (2008) from global
+          radiation, sun elevation (pvlib), cloud, humidity and wind at 1.5 m
+          (log profile from 10 m, z0 = 0.03 m, open terrain), then ISO 7726
+  WBGTz   WBGT in the sun, the suite's formula 0.7*Tw + 0.2*Tglobe + 0.1*T
+  UTCIz   UTCI in the sun (MRT above, wind at 10 m)
+The radiation (global radiation and cloud) comes from ERA5 for the station
+values as well: ISD-Lite has no radiation. The sun indices therefore show how
+the errors in temperature, dew point and wind work out in the sun, through the
+globe and MRT; the error in the ERA5 radiation itself is not measured here.
 computed four times from ERA5 and once from the station:
   ruw     ERA5 temperature, ERA5 dew point, ERA5 wind           (raw ERA5)
   cor     suite-corrected temperature, ERA5 dew point, ERA5 wind (what the
@@ -71,11 +82,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from thalassa import model, noaa, seizoen, werk as wk  # noqa: E402
 from thalassa.config import CONFIG, laad_suite, werkmap  # noqa: E402
 
-INDICES = ["Tw", "WBGTs", "UTCIs"]
+INDICES = ["Tw", "WBGTs", "UTCIs", "MRT", "WBGTz", "UTCIz"]
 VARIANTEN = ["ruw", "cor", "cor_td", "cor_v"]
 HEET_PERCENTIEL = 90
 ZEE_KM, LAND_KM = 1.0, 10.0
 MIN_UREN = 20
+Z0_M = 0.03          # roughness length for the 10 m -> 1.5 m wind (suite choice 2: open terrain)
 
 
 # ---------------------------------------------------------------- formulas
@@ -125,10 +137,58 @@ def utci_schaduw(t, td, v):
     return uit
 
 
-def drie(t, td, v, p):
+def laad_thermal_env(ek=None):
+    """The suite's thermal_env.py: next to the correction module in use when
+    it has one, otherwise the unchanged copy in suite/. Prints path and checksum."""
+    import hashlib
+    import importlib.util
+    kandidaten = []
+    if ek is not None and getattr(ek, "__file__", None):
+        kandidaten.append(Path(ek.__file__).resolve().parent / "thermal_env.py")
+    kandidaten.append(Path(__file__).resolve().parent / "suite" / "thermal_env.py")
+    pad = next(p for p in kandidaten if p.exists())
+    spec = importlib.util.spec_from_file_location("thalassa_thermal_env", pad)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    print(f"Suite thermal_env: {pad} (sha256 {hashlib.sha256(pad.read_bytes()).hexdigest()[:16]})")
+    return mod
+
+
+def zonnestand(index_utc, lat, lon):
+    """Sun elevation in degrees (clipped at 0), via pvlib as in the suite."""
+    import pvlib
+    tijd = pd.DatetimeIndex(index_utc)
+    tijd = tijd.tz_localize("UTC") if tijd.tz is None else tijd
+    return pvlib.solarposition.get_solarposition(tijd, lat, lon)["elevation"].clip(lower=0).to_numpy()
+
+
+def drie(t, td, v, p, zon=None, te=None):
+    """Indices for one set of inputs. zon = dict(ghi, elev, cloud) arrays from
+    ERA5; without zon or te only the shade indices."""
+    t, td, v = (np.asarray(a, float) for a in (t, td, v))
     td = np.minimum(td, t)
     tw = natte_bol(t, td, p)
-    return {"Tw": tw, "WBGTs": wbgt_schaduw(t, tw), "UTCIs": utci_schaduw(t, td, v)}
+    uit = {"Tw": tw, "WBGTs": wbgt_schaduw(t, tw), "UTCIs": utci_schaduw(t, td, v)}
+    if zon is not None and te is not None:
+        rh = rv(t, td)
+        v15 = te.wind_speed_at_height(v, 10.0, 1.5, z0=Z0_M)
+        pa = np.full(t.shape, float(p))
+        tg = te.calculate_globe_vectorized(t, zon["ghi"], v15, zon["elev"], pa, zon["cloud"], 1, rh=rh)
+        mrt = te.calculate_mrt_vectorized(tg, t, v15, zon["ghi"], zon["elev"])
+        uit["MRT"] = np.asarray(mrt, float)
+        uit["WBGTz"] = 0.7 * tw + 0.2 * np.asarray(tg, float) + 0.1 * t
+        uit["UTCIz"] = utci_zon(t, td, v, uit["MRT"])
+    return uit
+
+
+def utci_zon(t, td, v, mrt):
+    from pythermalcomfort.models import utci
+    uit = np.full(t.shape, np.nan)
+    ok = np.isfinite(t) & np.isfinite(td) & np.isfinite(v) & np.isfinite(mrt)
+    if ok.any():
+        r = utci(tdb=t[ok], tr=mrt[ok], v=np.clip(v[ok], 0.5, 17.0), rh=rv(t[ok], td[ok]), limit_inputs=True)
+        uit[ok] = np.asarray(r.utci, float)
+    return uit
 
 
 def klasse(F):
@@ -189,11 +249,12 @@ def haal_dauwpunt(ek, rij, perioden, map_: Path, offline: bool):
 
 
 # ---------------------------------------------------------------- per station
-def analyseer(ek, st, obs: pd.DataFrame, td_era5: pd.Series):
+def analyseer(ek, st, obs: pd.DataFrame, td_era5: pd.Series, te=None):
     x = st.x
     corr = model.correctie(ek, st)
     h = pd.DataFrame({"T_cel": x.T_cel, "T_cor": x.T_cel + corr.reindex(x.index).fillna(0.0),
-                      "v_era": x.wind10, "dd_era": x.windrichting}, index=x.index)
+                      "v_era": x.wind10, "dd_era": x.windrichting, "ghi": x.ghi,
+                      "wolk": x.bewolking}, index=x.index)
     h["td_era"] = td_era5.reindex(h.index)
     h = h.join(obs.rename(columns={"t": "T_obs", "td": "td_obs", "dd": "dd_obs", "ff": "v_obs"}), how="inner")
     h = h.dropna(subset=["T_cel", "T_obs", "td_obs", "v_obs", "td_era", "v_era"])
@@ -208,13 +269,19 @@ def analyseer(ek, st, obs: pd.DataFrame, td_era5: pd.Series):
     h["dag"] = dagen
     p = druk(float(st.info.get("hoogte_m", np.nan)))
 
-    rek = {"obs": drie(h.T_obs.to_numpy(), h.td_obs.to_numpy(), h.v_obs.to_numpy(), p),
-           "ruw": drie(h.T_cel.to_numpy(), h.td_era.to_numpy(), h.v_era.to_numpy(), p),
-           "cor": drie(h.T_cor.to_numpy(), h.td_era.to_numpy(), h.v_era.to_numpy(), p),
-           "cor_td": drie(h.T_cor.to_numpy(), h.td_obs.to_numpy(), h.v_era.to_numpy(), p),
-           "cor_v": drie(h.T_cor.to_numpy(), h.td_era.to_numpy(), h.v_obs.to_numpy(), p)}
+    zon = None
+    if te is not None:
+        zon = dict(ghi=h.ghi.fillna(0.0).clip(lower=0).to_numpy(),
+                   elev=zonnestand(h.index, st.lat, st.lon),
+                   cloud=h.wolk.fillna(h.wolk.mean() if h.wolk.notna().any() else 50.0).to_numpy())
+    rek = {"obs": drie(h.T_obs, h.td_obs, h.v_obs, p, zon, te),
+           "ruw": drie(h.T_cel, h.td_era, h.v_era, p, zon, te),
+           "cor": drie(h.T_cor, h.td_era, h.v_era, p, zon, te),
+           "cor_td": drie(h.T_cor, h.td_obs, h.v_era, p, zon, te),
+           "cor_v": drie(h.T_cor, h.td_era, h.v_obs, p, zon, te)}
+    indices = [i for i in INDICES if i in rek["obs"]]
     for var, d in rek.items():
-        for i in INDICES:
+        for i in indices:
             h[f"{i}_{var}"] = d[i]
 
     g = h.groupby("dag")
@@ -227,7 +294,7 @@ def analyseer(ek, st, obs: pd.DataFrame, td_era5: pd.Series):
     heet = dmax.index[dmax.T_obs >= drempel]
 
     rijen = []
-    for i in INDICES:
+    for i in indices:
         for var in VARIANTEN:
             e = dmax[f"{i}_{var}"] - dmax[f"{i}_obs"]
             eh = e.loc[heet]
@@ -290,6 +357,19 @@ def zelftest():
     u_w = utci_schaduw(np.array([34.0, 34.0]), np.array([16.0, 16.0]), np.array([2.0, 4.0]))
     check(f"UTCI falls with wind at 34 C: {u_w[0]:.1f} > {u_w[1]:.1f}", u_w[0] > u_w[1])
     check("wind class", list(klasse([0.0, 5.0, 20.0, np.nan])) == ["sea", "mixed", "land", ""])
+    # sun indices with the suite's own globe/MRT (strong sun, 30 C, RH ~50 %, 3 m/s)
+    te = laad_thermal_env()
+    one = lambda x: np.array([x], float)
+    zon = dict(ghi=one(800.0), elev=one(60.0), cloud=one(10.0))
+    d = drie(one(30.0), one(18.44), one(3.0), 1013.25, zon, te)
+    tg = (d["WBGTz"][0] - 0.7 * d["Tw"][0] - 3.0) / 0.2
+    check(f"sun: globe {tg:.1f} > air 30, MRT {d['MRT'][0]:.1f} > globe", tg > 30.0 and d["MRT"][0] > tg)
+    check(f"sun: WBGTz {d['WBGTz'][0]:.1f} > WBGTs {d['WBGTs'][0]:.1f}, UTCIz {d['UTCIz'][0]:.1f} > "
+          f"UTCIs {d['UTCIs'][0]:.1f}", d["WBGTz"][0] > d["WBGTs"][0] and d["UTCIz"][0] > d["UTCIs"][0])
+    nacht = drie(one(25.0), one(15.0), one(2.0), 1013.25, dict(ghi=one(0.0), elev=one(0.0), cloud=one(50.0)), te)
+    check(f"night: MRT {nacht['MRT'][0]:.1f} at or below air 25 + 3", nacht["MRT"][0] <= 28.0)
+    el = zonnestand(pd.DatetimeIndex(["2021-06-21 12:00"]), 52.0, 0.0)[0]
+    check(f"sun elevation at noon 21 June, 52 N: {el:.1f} (expected ~61.4)", 60.5 < el < 62.0)
     # ISD-Lite parser: calm hour loses its direction, missing values become NaN
     regels = ("2020 07 01 12   305   180 10132   270    45     0     0     0\n"
               "2020 07 01 13   310 -9999 10130     0     0     0     0     0\n")
@@ -314,10 +394,12 @@ def main():
         sys.exit(0 if zelftest() else 1)
     try:
         import pythermalcomfort  # noqa: F401
+        import pvlib  # noqa: F401
     except ImportError:
-        raise SystemExit("pythermalcomfort is needed for the UTCI: pip install pythermalcomfort")
+        raise SystemExit("pythermalcomfort and pvlib are needed: pip install pythermalcomfort pvlib")
     werk = werkmap(a.werk)
     ek = laad_suite(a.suite, werk / "suite_cache")
+    te = laad_thermal_env(ek)
     tab, sts = wk.stations(werk, a.stations)
     per_icao = {r.icao: r for r in tab.itertuples()}
     ruw, uit = werk / "ruw_indices", werk / "indices"
@@ -339,7 +421,7 @@ def main():
             zonder.append(st.icao)
             continue
         obs = station_waarnemingen(rij.usaf, rij.wban, seizoen.kalenderjaren(jaren, soort), werk / "noaa_cache")
-        r = analyseer(ek, st, obs, td)
+        r = analyseer(ek, st, obs, td, te)
         if r is None:
             zonder.append(st.icao)
             continue
@@ -370,9 +452,10 @@ def main():
               + (f" ({', '.join(zonder)})" if zonder else ""), "",
               "Mean error of the daily maximum on hot days (ERA5 - station, C), per zone:",
               "  ruw = raw ERA5; cor = suite-corrected T; cor_td = also station dew point (wind error left);",
-              "  cor_v = also station wind (dew-point error left)", ""]
+              "  cor_v = also station wind (dew-point error left)",
+              "  MRT, WBGTz, UTCIz in the sun: radiation from ERA5 on both sides (ISD-Lite has none)", ""]
     kop = pz[pz.type != "landinwaarts"]
-    for i in INDICES:
+    for i in [i for i in INDICES if i in set(ps["index"])]:
         regels.append(i)
         t = kop[kop["index"] == i].pivot_table(index="zone", columns="variant", values="gem_heet")
         regels.append(t.reindex(columns=VARIANTEN).round(2).to_string())
