@@ -101,7 +101,7 @@ def ar1(an: pd.Series) -> float:
     """Month-to-month correlation, only over months that follow each other
     (the gap between two northern seasons does not count)."""
     idx = an.index.to_period("M")
-    volgt = np.asarray((idx[1:] - idx[:-1]).map(lambda d: d.n)) == 1
+    volgt = np.diff(idx.asi8) == 1          # month numbers; no Period arithmetic (pandas warnings)
     if volgt.sum() < 8:
         return 0.0
     a, b = an.to_numpy()[:-1][volgt], an.to_numpy()[1:][volgt]
@@ -390,7 +390,7 @@ def teken(titel, reeksen, uit, deel, pad: Path):
     for a, naam in zip(ax[:, 0], namen):
         s = reeksen[naam].dropna()
         an = s - s.groupby(s.index.month).transform("mean")
-        gat = an.index.to_period("M").to_series().diff().map(lambda d: getattr(d, "n", 1)).to_numpy() > 1
+        gat = np.r_[False, np.diff(an.index.to_period("M").asi8) > 1]
         for stuk in np.split(np.arange(len(an)), np.flatnonzero(gat)):    # one line per season
             a.plot(an.index[stuk], an.values[stuk], "o-", ms=3, lw=1, color="#3b6ea5")
         a.axhline(0, color="grey", lw=0.6)

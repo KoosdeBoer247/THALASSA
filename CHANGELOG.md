@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.1 – 3 December 2026
+- `10_homogeniteit.py`: months that follow each other are now found from month numbers instead of pandas Period
+  arithmetic. Older pandas versions printed many "overflow encountered in scalar multiply" warnings at the first month
+  of each series; the results are the same (self-test unchanged).
+
 ## 1.6 – 3 December 2026
 - New `11_indices.py` (exploratory, `ANALYSIS_PLAN.md` section 6c): wet-bulb temperature, WBGT in the shade and UTCI
   in the shade from ERA5 against the station (ISD-Lite temperature, dew point and wind), raw and with the suite's

@@ -154,7 +154,7 @@ that it does not take quota from step 2.
 | `07_knmi.py` | d55b9a007782b005 (version 1.4) |
 | `08_rapport.py` | 80f635e265cd1020 |
 | `09_oude_data_omzetten.py` | e7e7bd6146f70ce0 |
-| `10_homogeniteit.py` | 40570d9f3700eec9 (version 1.5; quality check, flags only) |
+| `10_homogeniteit.py` | 43ce1ce89b4e7d1f (version 1.6.1; quality check, flags only) |
 | `11_indices.py` | f2b21c1c0a341934 (version 1.6; exploratory, section 6c) |
 | `tests/test_indices.py` | 2badaa07d0dfba89 (version 1.6, new) |
 | `thalassa_config.json` | 71b802760f56f96e (version 1.3) |
