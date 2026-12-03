@@ -97,6 +97,50 @@ Rule:
 
 Stations dropped: (to be filled in before step 3)
 
+## 6c. Heat-stress indices at the coast (exploratory, version 1.6, 3 December 2026, before step 3)
+
+Why: the literature review (3 December 2026) shows that recomputing humidity with a corrected temperature is right
+only when the ERA5 dew point is right, and that the ERA5 dew point at coasts can be too dry (Dry and Mediterranean
+zones, Lewis et al. EGU 2026) or too moist (the Dutch result). Wind speed and wind direction of ERA5 are also least
+reliable at the coast. Whether the suite's corrected temperature gives a reliable wet-bulb temperature, WBGT or UTCI
+at the coast is therefore an open question.
+
+Status: **exploratory.** No rule of sections 3–6b changes. No decision about the form of the correction per zone
+rests on this analysis, and its results are not used to choose or drop stations. The measures below are fixed now,
+before any ERA5 dew point has been fetched, so that the analysis cannot be shaped by its results.
+
+Script: `11_indices.py`. Data: the station files of step 2 (ERA5 temperature, wind speed and wind direction of the
+site cell), the station's own temperature, dew point, wind direction and wind speed (ISD-Lite), and one extra ERA5
+variable, the dew point of the same site cell (`dew_point_2m`, era5_seamless, cell_selection=land). Corrected
+temperature: the suite as it is (`model.correctie`, default choices).
+
+Indices, hourly: Tw = psychrometric wet-bulb temperature (solved exactly, pressure from the station height);
+WBGTs = WBGT in the shade, approximated as 0.7·Tw + 0.3·T; UTCIs = UTCI in the shade (mean radiant temperature =
+air temperature, wind at 10 m limited to 0.5–17 m/s, pythermalcomfort). WBGT and UTCI in the sun are left out: airports
+do not measure radiation or globe temperature, so there is no station value to compare with.
+
+Variants from ERA5: `ruw` (ERA5 temperature, dew point, wind); `cor` (corrected temperature, ERA5 dew point and
+wind); `cor_td` (corrected temperature, station dew point, ERA5 wind: the wind error remains); `cor_v` (corrected
+temperature, ERA5 dew point, station wind: the dew-point error remains). The ERA5 dew point is never above the
+temperature it is paired with.
+
+Measures (error = ERA5 − station): per index and variant, the mean error and the MAE of the daily maximum, on all
+days and on hot days. Days, seasons and the 20-hour rule as in section 4; a day counts when 20 hours have station
+temperature, dew point and wind. Hot day = station daily maximum temperature at or above the station's own 90th
+percentile in the study seasons. Also, on hot days at the hour of the station's highest Tw: the dew-point error and
+the wind-speed error. Wind class at the hour of the station's maximum temperature on hot days, from the suite's own
+table of km of land against the wind (F): sea F ≤ 1 km, land F ≥ 10 km, mixed in between; the share of hot days on
+which the ERA5 wind direction gives the same class as the station's, and the `cor` error of Tw per station class.
+Calm hours have no class. Results are reported per station and per zone and type.
+
+Reading, fixed now: the index error that remains after the temperature correction (`cor`) is judged against the
+spread of the index categories in use (WBGT categories a few degrees apart, UTCI categories about 6 °C apart).
+`cor_td` and `cor_v` show which input causes what remains. The station dew point needs its own homogeneity check
+before any later use beyond this exploration.
+
+Cost: about one Open-Meteo request per station and season (one variable); this runs after step 2 is complete, so
+that it does not take quota from step 2.
+
 ## 7. Frozen files (sha256, first 16 characters)
 
 | File | sha256 |
@@ -111,6 +155,8 @@ Stations dropped: (to be filled in before step 3)
 | `08_rapport.py` | 80f635e265cd1020 |
 | `09_oude_data_omzetten.py` | e7e7bd6146f70ce0 |
 | `10_homogeniteit.py` | 40570d9f3700eec9 (version 1.5; quality check, flags only) |
+| `11_indices.py` | f2b21c1c0a341934 (version 1.6; exploratory, section 6c) |
+| `tests/test_indices.py` | 2badaa07d0dfba89 (version 1.6, new) |
 | `thalassa_config.json` | 71b802760f56f96e (version 1.3) |
 | `tests/test_thalassa.py` | ae86c4a287a6e3d8 (version 1.3) |
 | `thalassa/__init__.py` | e3b0c44298fc1c14 |

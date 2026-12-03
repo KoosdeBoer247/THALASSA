@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.6 – 3 December 2026
+- New `11_indices.py` (exploratory, `ANALYSIS_PLAN.md` section 6c): wet-bulb temperature, WBGT in the shade and UTCI
+  in the shade from ERA5 against the station (ISD-Lite temperature, dew point and wind), raw and with the suite's
+  corrected temperature, with the dew-point and wind error separated; wind class (sea/mixed/land) from the station
+  against ERA5 on hot days. Fetches one extra ERA5 variable (dew point) per station and season, cached; run it after
+  step 2 is complete. `--zelftest` checks the formulas and the ISD-Lite reader; `--alleen-cache` works offline.
+- New `tests/test_indices.py`: end-to-end check on fake data.
+- `requirements.txt`: pythermalcomfort (only for `11_indices.py`).
+- No frozen script, rule, measure or decision changed.
+
 ## 1.5 – 2 December 2026
 - `10_homogeniteit.py`, part C: the daily maximum, minimum and range (max - min) are each tested on their own (a new
   screen or a move changes them differently); no break in the first and last 6 months (the SNHT favours the ends);
