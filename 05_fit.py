@@ -22,8 +22,13 @@ uncorrected ERA5 with the phase-4 rule, and against the current suite
 form must not make them worse than the suite by more than 0.05 C.
 
 Use:  python 05_fit.py --suite C:/pad/thermopoulos
-Output: <werk>/resultaten/fit_per_zone.csv, toets_per_station.csv and
-<werk>/thalassa_correctiefactoren.json (the parameter file).
+Adoption (decided 5 December 2026, after the results were known): the suite
+changes in a zone only when the chosen form beats the current suite on the
+test stations ("overnemen" in the parameter file); otherwise the suite stays.
+
+Output: <werk>/resultaten/fit_per_zone.csv, toets_per_station.csv,
+gekozen_per_station.csv (chosen form on every coastal, island and inland
+station of the zone) and <werk>/thalassa_correctiefactoren.json.
 """
 from __future__ import annotations
 
@@ -96,7 +101,7 @@ def main():
     _, sts = wk.stations(werk, a.stations)
     res = werk / "resultaten"
     res.mkdir(exist_ok=True)
-    zones, rijen, per_st = {}, [], []
+    zones, rijen, per_st, alle = {}, [], [], []
     for zone in CONFIG["zones_in_onderzoek"]:
         kust = [s for s in sts if s.zone == zone and s.info.get("type") in ("kust", "eiland")]
         fit = [s for s in kust if wk.rol(s) == "fit"]
@@ -119,6 +124,13 @@ def main():
             for st in toets:
                 for vn, kz in (("ongecorrigeerd", model.Keuze(geen=True)), ("suite", model.Keuze()), ("gekozen", k)):
                     per_st.append(dict(icao=st.icao, zone=zone, variant=vn, **maten.maten(st, model.correctie(ek, st, kz))))
+        # adoption (ANALYSIS_PLAN section 5, decided 5 December 2026 after the results were known): the suite
+        # changes in a zone only when the chosen form beats the current suite on the test stations
+        uitslag["overnemen"] = bool(uitslag.get("beter_dan_suite", False))
+        uitslag["in_suite"] = uitslag["label"] if uitslag["overnemen"] else "suite (ongewijzigd)"
+        for st in [s for s in sts if s.zone == zone and s.info.get("type") in ("kust", "eiland", "landinwaarts")]:
+            alle.append(dict(icao=st.icao, zone=zone, type=st.info.get("type"), rol=wk.rol(st), variant="gekozen",
+                             **maten.maten(st, model.correctie(ek, st, k))))
         if ctrl:
             c1, c2 = gem(ek, ctrl, model.Keuze()), gem(ek, ctrl, k)
             uitslag.update(controle_suite=c1, controle_gekozen=c2,
@@ -126,11 +138,12 @@ def main():
         zones[zone] = uitslag
         rijen.append(dict(zone=zone, variant=naam, label=k.label(), **{f"J_{n}": v for n, v in J.items()},
                           oordeel_fase4=uitslag.get("oordeel_fase4"), beter_dan_suite=uitslag.get("beter_dan_suite"),
-                          controle_ok=uitslag.get("controle_ok")))
+                          controle_ok=uitslag.get("controle_ok"), overnemen=uitslag.get("overnemen")))
         print(f"{zone}: {naam} ({k.label()}); test: {uitslag.get('oordeel_fase4')}, "
-              f"better than suite: {uitslag.get('beter_dan_suite')}")
+              f"better than suite: {uitslag.get('beter_dan_suite')}; adopted: {uitslag.get('overnemen')}")
     pd.DataFrame(rijen).round(3).to_csv(res / "fit_per_zone.csv", index=False)
     pd.DataFrame(per_st).round(3).to_csv(res / "toets_per_station.csv", index=False)
+    pd.DataFrame(alle).round(3).to_csv(res / "gekozen_per_station.csv", index=False)
     sha = hashlib.sha256((ROOT / "thalassa" / "model.py").read_bytes()).hexdigest()[:16]
     pakket = dict(
         _beschrijving=("THALASSA correction factors per climate zone for the ERA5 coastal correction of the "

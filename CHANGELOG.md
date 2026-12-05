@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.9 – 5 December 2026
+- Three decisions taken after the results, recorded as such in `ANALYSIS_PLAN.md` section 5b: (1) the suite changes
+  per zone only when the chosen form beats the current suite on the test stations; (2) KNMI stations need at least 15
+  summers in both periods, so IJmuiden is left out, and trends are reliable only for the homogenised series of De Kooy,
+  De Bilt and Vlissingen; (3) Brookings, Monte Real and Geraldton stay in Mediterraan and are named as a limitation.
+- `05_fit.py`: `overnemen` per zone; the chosen form is also computed for every station of the zone
+  (`resultaten/gekozen_per_station.csv`). Fitting unchanged.
+- `07_knmi.py`: new columns `zomers_1951_1990`, `zomers_1991_2025`, `voldoende_data`, `gehomogeniseerd`,
+  `trend_bruikbaar`, `eerste_zomer`, `laatste_zomer`. Numbers unchanged.
+- `thalassa/kaarten.py`: Köppen-Geiger map (Beck et al. 2023 colours) with the analysed stations and the dropped ones.
+- `thalassa/rapport.py`: homogeneity section, findings per station, adoption column, KNMI only for usable stations,
+  extended limitations and sources; appendices A (all stations: raw, suite, chosen form), B (lake stations),
+  C (dropped stations) and D (Köppen map with the stations), in landscape. Empty result files no longer stop the report.
+
 ## 1.8.2 – 5 December 2026
 - `07_knmi.py`: the KNMI etmgeg files contain no station coordinates, so the 1.8.1 run used typed-in values. The
   coordinates now come from NOAA isd-history, the station list THALASSA uses elsewhere (differences up to 0.03°).

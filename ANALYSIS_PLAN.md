@@ -68,6 +68,28 @@ local solar time); afternoon (12–17 h) and night (0–5 h) MAE; spread = day-t
   not the value expected under B ((k − 1) × trend of the station's P95); B in the opposite case; otherwise undecided.
   GEV mapping fitted on 1951–1990, judged on 1991–2025 (MAE of TXx, 20-year return level, trend).
 
+## 5b. Decisions after the results (version 1.9, 5 December 2026)
+
+These three decisions were taken **after** steps 3–7 had produced their results. They are recorded as such; none of
+them changes a rule, measure, candidate, threshold or zone assignment of section 5, and none changes a number in the
+results.
+
+1. **Adoption into the suite.** Section 5 judged the chosen form against the current suite on the test stations but did
+   not say what follows from that judgement. Decision: per zone the suite changes only when the chosen form has a lower
+   daily-maximum MAE on the test stations than the current suite (`beter_dan_suite`); otherwise the suite stays
+   unchanged in that zone. `05_fit.py` writes this as `overnemen` per zone. On the results of 5 December this means:
+   adopted in Tropen, Subtropen, Mediterraan, Koude kust and Droog; Gematigd stays the current suite. For Droog the
+   inland-control rule failed (the chosen form is more than 0.05 °C worse than the suite at the inland controls); this
+   is reported, and the zone warning applies.
+2. **KNMI: enough data.** A station is used for the long-series comparison only with at least 15 summers in both
+   periods (1951–1990 and 1991–2025; `MIN_ZOMERS = 15` in `07_knmi.py`). IJmuiden (225) does not meet this and is left
+   out of the conclusions; it stays visible in `knmi_per_station.csv` with `voldoende_data = False`. Trends are
+   called reliable only for the homogenised series of De Kooy (235), De Bilt (260) and Vlissingen (310)
+   (`trend_bruikbaar`); for the other stations they are shown as an indication only.
+3. **Zone borders.** Brookings (KBOK), Monte Real (LPMR) and Geraldton (YGEL) behave like cold coasts but fall under
+   Mediterraan by the fixed rules of section 3. They stay in Mediterraan; moving them after seeing the results would
+   be a post-hoc change. The report names this as a limitation.
+
 ## 6. Not part of this plan
 
 Changing the suite; fitting new Dutch parameters; urban heat; the Arctic zone; the data of Warren Lewis (expected
@@ -228,9 +250,9 @@ globe and MRT; the error in the ERA5 radiation itself is not measured. Measures,
 | `02_ophalen.py` | d9d5e768913626e6 (version 1.3) |
 | `03_toets.py` | f663732054999e01 (version 1.4) |
 | `04_diagnose.py` | 7c6e7dfd4222602c (version 1.4) |
-| `05_fit.py` | 75c4437f4ff66264 |
+| `05_fit.py` | 4a30ca3f8aa44357 (version 1.9; adoption per zone, chosen form per station) |
 | `06_meren.py` | c920bfda4ddde461 |
-| `07_knmi.py` | ba1f79e847875fa8 (version 1.8.2; station coordinates from isd-history) |
+| `07_knmi.py` | 9b990efad54bb310 (version 1.9; at least 15 summers per period, homogenised series marked) |
 | `08_rapport.py` | 80f635e265cd1020 |
 | `09_oude_data_omzetten.py` | e7e7bd6146f70ce0 |
 | `10_homogeniteit.py` | 43ce1ce89b4e7d1f (version 1.6.1; quality check, flags only) |
@@ -242,11 +264,11 @@ globe and MRT; the error in the ERA5 radiation itself is not measured. Measures,
 | `thalassa/__init__.py` | e3b0c44298fc1c14 |
 | `thalassa/config.py` | 026de5d175b979e2 (version 1.4) |
 | `thalassa/geo.py` | d232c3d4d6b4325d (version 1.4) |
-| `thalassa/kaarten.py` | b8f70ff2e691675a (version 1.4) |
+| `thalassa/kaarten.py` | 46db67c099e38fe4 (version 1.9; Köppen map with the stations) |
 | `thalassa/maten.py` | d1b0e08d50105a90 (version 1.3) |
 | `thalassa/model.py` | c5e610cc914d25ff |
 | `thalassa/noaa.py` | 03df0b6cbb8a355b |
-| `thalassa/rapport.py` | f727ddf10ee4a662 (version 1.4) |
+| `thalassa/rapport.py` | 02a68976eb09e571 (version 1.9; findings per station, appendices A–D) |
 | `thalassa/seizoen.py` | ccd95cc550d15de9 (version 1.3, new) |
 | `tests/test_uitsluiten.py` | 649d54897b718c4f (version 1.8, new) |
 | `thalassa/werk.py` | cf201bcac3543d23 (version 1.8; leaves the dropped stations out) |
@@ -288,3 +310,10 @@ the script. They are now taken from NOAA isd-history (USAF 06xxx0): De Kooy 52.9
 Hoek van Holland 51.983/4.100, IJmuiden 52.467/4.567, Schiphol 52.309/4.764, De Bilt 52.100/5.183 (the 1.8.1 values
 differed by at most 0.03°). ERA5 is fetched again for these coordinates (new cache name); the result of the 1.8.1 run
 is not used.
+
+Note (version 1.9, 5 December 2026, after steps 3–7): the three decisions of section 5b are recorded. `05_fit.py`
+writes `overnemen` per zone and the chosen form for every station of the zone (`resultaten/gekozen_per_station.csv`,
+for the report's appendix); the fitting itself is unchanged. `07_knmi.py` marks stations with too few summers and the
+homogenised series; its numbers are unchanged. The report gains a section on findings per station and appendices with
+all stations (without, with the current and with the chosen correction), the lake stations, the dropped stations and
+the Köppen map with the stations.

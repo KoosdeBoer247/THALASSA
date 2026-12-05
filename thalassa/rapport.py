@@ -13,7 +13,8 @@ import numpy as np
 import pandas as pd
 from scipy.stats import norm
 
-from .config import CONFIG
+from .config import CONFIG, KOPPEN
+from .werk import uitgesloten as _uitgesloten
 
 ZONE_EN = {"Tropen": "Tropical", "Subtropen": "Subtropical", "Mediterraan": "Mediterranean",
            "Droog": "Arid", "Koude kust": "Cold (upwelling) coast", "Gematigd": "Temperate",
@@ -50,18 +51,38 @@ class Bron:
         self.werk = werk
 
         def lees(p):
-            return pd.read_csv(p) if p.exists() else None
-        self.stations = lees(werk / "selectie" / "thalassa_stations.csv")
+            if not p.exists() or p.stat().st_size == 0:
+                return None
+            try:
+                return pd.read_csv(p)
+            except pd.errors.EmptyDataError:
+                return None
+        self.stations_alle = lees(werk / "selectie" / "thalassa_stations.csv")
+        self.uitgesloten = _uitgesloten()
+        self.stations = (None if self.stations_alle is None else
+                         self.stations_alle[~self.stations_alle.icao.isin(self.uitgesloten)].reset_index(drop=True))
+        self.homog = lees(werk / "homogeniteit" / "homogeniteit.csv")
+        self.toets = lees(r / "toets_per_station.csv")
+        self.gekozen = lees(r / "gekozen_per_station.csv")
         self.kaart = werk / "selectie" / "kaart_wereld.png"
         self.basis = lees(r / "basis_per_station.csv")
         self.stap1 = lees(r / "toets_stap1.csv")
         self.diag = lees(r / "diagnose_per_station.csv")
         self.fit = lees(r / "fit_per_zone.csv")
         self.meren = lees(r / "meren_per_station.csv")
-        self.knmi = lees(r / "knmi_per_station.csv")
+        self.knmi_alle = lees(r / "knmi_per_station.csv")
+        self.knmi = self.knmi_alle
+        if self.knmi is not None and "voldoende_data" in self.knmi:
+            self.knmi = self.knmi[self.knmi.voldoende_data.astype(bool)].reset_index(drop=True)
         p = werk / "thalassa_correctiefactoren.json"
         self.factoren = json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
         self.knmi_fig = sorted(r.glob("knmi_txx_*.png"))
+        if self.knmi is not None:
+            bruikbaar = set(self.knmi.stn[self.knmi.get("trend_bruikbaar", pd.Series(True, index=self.knmi.index))
+                                          .astype(bool)].astype(int))
+            self.knmi_fig = [f for f in self.knmi_fig if int(f.stem.split("_")[-1]) in bruikbaar]
+        self.namen = ({} if self.stations_alle is None else
+                      dict(zip(self.stations_alle.icao, self.stations_alle.get("naam", self.stations_alle.icao))))
         self.compleet = all(v is not None for v in (self.basis, self.fit, self.factoren, self.knmi, self.meren))
 
 
@@ -271,7 +292,18 @@ def maak(werk: Path, taal: str, uit: Path):
         ct = pd.crosstab(s.zone.fillna("-"), s.rol_k)
         tabel([L("Zone", "Zone")] + [r if nl else ROL_EN.get(r, r) for r in ct.columns],
               [[z(i, taal)] + [int(v) for v in ct.loc[i]] for i in ct.index])
-    figuur(b.kaart, L("Figuur 1. Stations (kleur = zone, vorm = rol).", "Figure 1. Stations (colour = zone, shape = role)."))
+    figuur(b.kaart, L("Figuur 1. Stations (kleur = zone, vorm = rol), zoals gekozen in stap 1.",
+                      "Figure 1. Stations (colour = zone, shape = role), as selected in step 1."))
+    if b.uitgesloten:
+        p(L(f"Van de {len(b.stations_alle) if b.stations_alle is not None else '–'} gekozen stations zijn er "
+            f"{len(b.uitgesloten)} uitgesloten om een aangetoonde breuk in de meetreeks ({', '.join(sorted(b.uitgesloten))}; "
+            f"zie Homogeniteit). De tabel hierboven en alle uitkomsten gaan over de overige "
+            f"{len(b.stations) if b.stations is not None else '–'} stations. Bijlage D toont alle stations op de "
+            "Köppen-Geigerkaart.",
+            f"Of the {len(b.stations_alle) if b.stations_alle is not None else '–'} selected stations, "
+            f"{len(b.uitgesloten)} were dropped for a shown break in the record ({', '.join(sorted(b.uitgesloten))}; see "
+            f"Homogeneity). The table above and all results cover the other {len(b.stations) if b.stations is not None else '–'} "
+            "stations. Appendix D shows all stations on the Köppen-Geiger map."))
 
     # ------------------------------------------------------------ methods
     kop(L("Werkwijze", "Methods"))
@@ -291,8 +323,59 @@ def maak(werk: Path, taal: str, uit: Path):
                   "Form per zone: chosen on the fit stations from seven candidates (current suite; no correction at night at the "
                   "coast; only the warmest days of the own climate; no correction; an offset of f_land; an own island "
                   "coefficient; those two together), then judged once on the test stations."),
-                L("Alle regels zijn vastgelegd, met checksums, voordat de gegevens werden opgehaald.",
-                  "All rules were fixed, with checksums, before the data were fetched.")):
+                L("De regels voor selectie, maten, kandidaten en beslissingen zijn vastgelegd, met checksums, voordat de "
+                  "gegevens werden opgehaald (29 november 2026). Twee aanvullingen kwamen later, maar vóór de analyse "
+                  "(stap 3): de homogeniteitsregel (2 december) en de verkennende vergelijking van hittestress-indices "
+                  "(3 december).",
+                  "The rules for selection, measures, candidates and decisions were fixed, with checksums, before the data "
+                  "were fetched (29 November 2026). Two additions came later, but before the analysis (step 3): the "
+                  "homogeneity rule (2 December) and the exploratory comparison of heat-stress indices (3 December)."),
+                L("Overname in de suite: per zone alleen als de gekozen vorm op de toetsstations beter is dan de huidige "
+                  "suite; anders blijft de suite. Dit principe is vastgelegd op 5 december 2026, nadat de uitkomsten "
+                  "bekend waren, omdat het analyseplan deze situatie niet regelde.",
+                  "Adoption in the suite: per zone only when the chosen form beats the current suite on the test "
+                  "stations; otherwise the suite stays. This principle was fixed on 5 December 2026, after the results "
+                  "were known, because the analysis plan did not cover this case.")):
+        punt(zin)
+
+    # -------------------------------------------------------- homogeneity
+    kop(L("Homogeniteit van de stations", "Homogeneity of the stations"))
+    p(L("Elk station is getoetst op een verandering in de meetreeks tijdens de studiejaren: andere stations-ID's op "
+        "dezelfde plek, veranderingen in de rapportage, een sprong in het verschil met ERA5 (SNHT met AR(1)-kritieke "
+        "waarden) en een sprong ten opzichte van buurstations binnen 75 km. Een station valt alleen af bij een aangetoonde "
+        "verandering aan het station zelf, nooit omdat station en ERA5 veel verschillen: dat verschil is wat dit onderzoek "
+        "meet.",
+        "Every station was checked for a change in its record during the study years: other station IDs at the same "
+        "place, changes in reporting, a step in the difference with ERA5 (SNHT with AR(1) critical values) and a step "
+        "against neighbouring stations within 75 km. A station is dropped only for a shown change at the station itself, "
+        "never because station and ERA5 differ much: that difference is what this study measures."))
+    if b.homog is not None and "oordeel" in b.homog:
+        n = b.homog.oordeel.value_counts()
+        p(L(f"Uitkomst (alle {len(b.homog)} stations): verdacht {n.get('SUSPECT', 0)}, nakijken {n.get('CHECK', 0)}, "
+            f"in orde {n.get('OK', 0)}.",
+            f"Result (all {len(b.homog)} stations): suspect {n.get('SUSPECT', 0)}, check {n.get('CHECK', 0)}, "
+            f"OK {n.get('OK', 0)}."))
+    if b.uitgesloten:
+        tabel([L("Station", "Station"), L("Naam", "Name"), L("Reden", "Reason")],
+              [[k, str(b.namen.get(k, "")).title(), v] for k, v in sorted(b.uitgesloten.items())], breedtes=[2, 4, 10])
+    for zin in (L("De acht Amerikaanse stations met een sprong waarvan de oorzaak open bleef, zijn nagekeken in NOAA's "
+                  "stationsgeschiedenis (HOMR). Bij geen van hen staat een verplaatsing of nieuwe sensor in de maand van de "
+                  "sprong; ze blijven erin. HOMR legt niet elke sensorwissel vast, dus dat is geen bewijs dat er niets "
+                  "veranderde. Voor de andere stations met een open oorzaak was geen stationsgeschiedenis per maand te vinden.",
+                  "The eight US stations with a step of open cause were checked in NOAA's station history (HOMR). None "
+                  "records a move or new sensor in the month of the step; they stay in. HOMR does not record every "
+                  "sensor exchange, so this is no proof that nothing changed. For the other stations with an open cause no "
+                  "monthly station history could be found."),
+                L("Bij zeven stations sprongen dagmaximum en dagminimum tegelijk en in dezelfde richting, het patroon van "
+                  "een nieuwe sensor. Ongeveer de helft van de sprongen ten opzichte van ERA5 valt tussen de seizoenen "
+                  "2019 en 2020. Dat kan deels komen doordat de toets het gevoeligst is in het midden van een reeks; "
+                  "mogelijke gemeenschappelijke oorzaken zijn het wegvallen van vliegtuigwaarnemingen in ERA5 in het voorjaar "
+                  "van 2020 en de wisselvalligheid van de kustfout zelf van jaar tot jaar.",
+                  "At seven stations the daily maximum and minimum stepped together and the same way, the pattern of a new "
+                  "sensor. About half of the steps against ERA5 fall between the 2019 and 2020 seasons. Part of this may "
+                  "come from the test being most sensitive in the middle of a series; possible common causes are the loss of "
+                  "aircraft observations in ERA5 in spring 2020 and the year-to-year variability of the coastal error "
+                  "itself.")):
         punt(zin)
 
     # ------------------------------------------------------------ results
@@ -321,6 +404,10 @@ def maak(werk: Path, taal: str, uit: Path):
                  for zone in g.index.get_level_values(0).unique()]
         tabel([L("Zone", "Zone"), "MAE suite", L("MAE voorstel", "MAE proposal"), L("Nacht suite", "Night suite"),
                L("Nacht voorstel", "Night proposal")], rijen)
+        p(L("Herberekening ter controle, met de seizoensindeling van versie 1.3 en zonder de uitgesloten stations. De "
+            "officiële uitkomst van stap 1 blijft die van het bevroren script toets_stap1.py.",
+            "Recomputed as a check, with the season windows of version 1.3 and without the dropped stations. The official "
+            "result of step 1 remains that of the frozen script toets_stap1.py."), cursief=True)
     else:
         p(T["nog_niet"][taal], cursief=True)
 
@@ -344,13 +431,34 @@ def maak(werk: Path, taal: str, uit: Path):
         rijen = []
         for zone, u in b.factoren["zones"].items():
             tg, ts, t0 = u.get("toets_gekozen", {}), u.get("toets_suite", {}), u.get("toets_ongecorrigeerd", {})
-            rijen.append([z(zone, taal), u["variant"], u["label"], u["n_fit"], u["n_toets"], f2(t0.get("txx")),
-                          f2(tg.get("txx")), g2(ts.get("dagmax_mae")), g2(tg.get("dagmax_mae")),
-                          u.get("oordeel_fase4", "–")])
+            ja, nee = L("ja", "yes"), L("nee", "no")
+            over = u.get("overnemen", u.get("beter_dan_suite"))
+            rijen.append([z(zone, taal), u["variant"], vorm_tekst(u, taal), u["n_fit"], u["n_toets"], f2(t0.get("txx")),
+                          f2(tg.get("txx")), g2(t0.get("dagmax_mae")), g2(ts.get("dagmax_mae")), g2(tg.get("dagmax_mae")),
+                          ja if u.get("beter_dan_suite") else nee, ja if over else nee])
         tabel([L("Zone", "Zone"), "", L("Vorm", "Form"), "fit", L("toets", "test"), L("TXx ruw", "TXx raw"),
-               L("TXx gekozen", "TXx chosen"), "MAE suite", L("MAE gekozen", "MAE chosen"), L("Oordeel", "Verdict")], rijen)
-        p(L("Alle getallen voor de toetsstations, die niet meetelden bij de keuze.",
-            "All numbers for the test stations, which played no part in the choice."), cursief=True)
+               L("TXx gekozen", "TXx chosen"), L("MAE ruw", "MAE raw"), "MAE suite", L("MAE gekozen", "MAE chosen"),
+               L("Beter dan suite", "Better than suite"), L("Overgenomen", "Adopted")], rijen)
+        p(L("Alle getallen voor de toetsstations, die niet meetelden bij de keuze. 'Geen correctie' is gelijk aan ERA5 "
+            "zonder correctie; daar zegt de vergelijking met de suite het meest.",
+            "All numbers for the test stations, which played no part in the choice. 'No correction' equals uncorrected "
+            "ERA5; there the comparison with the suite says most."), cursief=True)
+        for zone, u in b.factoren["zones"].items():
+            if u.get("controle_ok") is False:
+                punt(L(f"{zone}: de gekozen vorm maakt de binnenlandcontroles meer dan 0,05 °C slechter dan de suite "
+                       f"(n = {u.get('n_controle')}).",
+                       f"{ZONE_EN.get(zone, zone)}: the chosen form makes the inland controls more than 0.05 °C worse than "
+                       f"the suite (n = {u.get('n_controle')})."))
+            tg, t0 = u.get("toets_gekozen", {}), u.get("toets_ongecorrigeerd", {})
+            if u.get("variant") != "V3" and tg and t0 and tg.get("dagmax_mae", 0) > t0.get("dagmax_mae", 0):
+                punt(L(f"{zone}: de gekozen vorm is op de toetsstations slechter dan ERA5 zonder correctie "
+                       f"(MAE {g2(tg.get('dagmax_mae'))} tegen {g2(t0.get('dagmax_mae'))} °C).",
+                       f"{ZONE_EN.get(zone, zone)}: on the test stations the chosen form is worse than uncorrected ERA5 "
+                       f"(MAE {g2(tg.get('dagmax_mae'))} against {g2(t0.get('dagmax_mae'))} °C)."))
+
+    kop(L("Bevindingen per station", "Findings per station"), 2)
+    for zin in bevindingen(b, taal):
+        punt(zin)
     else:
         p(T["nog_niet"][taal], cursief=True)
 
@@ -359,22 +467,59 @@ def maak(werk: Path, taal: str, uit: Path):
         g = b.meren.groupby("variant").mean(numeric_only=True)
         tabel([L("Variant", "Variant"), "TXx", "MAE", L("Nacht", "Night")],
               [[i, f2(r.txx), g2(r.dagmax_mae), g2(r.nacht_mae)] for i, r in g.iterrows()])
+        met = [i for i in g.index if "met meren" in str(i)]
+        zonder = [i for i in g.index if "zonder meren" in str(i)]
+        if met and zonder:
+            m, zz = g.loc[met[0]], g.loc[zonder[0]]
+            helpt = m.dagmax_mae < zz.dagmax_mae and abs(m.txx) <= abs(zz.txx) + 0.3
+            p(L(f"Oordeel (n = {b.meren.icao.nunique()}): het meermasker {'helpt' if helpt else 'helpt niet'} "
+                f"(MAE {g2(m.dagmax_mae)} tegen {g2(zz.dagmax_mae)} °C; regel: lagere MAE en een TXx-fout hooguit 0,3 °C "
+                "groter). Het effect verschilt sterk per meer; een hooggelegen meer als Lake Tahoe heeft 's nachts een grote "
+                "fout die geen kustcorrectie oplost.",
+                f"Verdict (n = {b.meren.icao.nunique()}): the lake mask {'helps' if helpt else 'does not help'} "
+                f"(MAE {g2(m.dagmax_mae)} against {g2(zz.dagmax_mae)} °C; rule: lower MAE and a TXx error at most 0.3 °C "
+                "larger). The effect differs strongly per lake; a high lake such as Lake Tahoe has a large night error that "
+                "no coastal correction solves."))
     else:
         p(T["nog_niet"][taal], cursief=True)
 
     kop(L("Lange reeksen: ERA5 tegen KNMI", "Long series: ERA5 against KNMI"), 2)
     if b.knmi is not None:
-        tabel([L("Station", "Station"), L("Spreiding", "Spread"), L("Trend TXx station", "TXx trend station"),
-               L("Trend TXx ERA5", "TXx trend ERA5"), L("Gedrag", "Behaviour"), L("MAE ruw", "MAE raw"),
-               "MAE QM", "MAE QDM"],
-              [[r.naam, g2(r.spreiding), f2(r.trend_txx_obs), f2(r.trend_txx_era5), r.gedrag, g2(r.ruw_mae),
-                g2(r.qm_mae), g2(r.qdm_mae)] for _, r in b.knmi.iterrows()])
+        ja, nee = L("ja", "yes"), L("nee", "no")
+        tabel([L("Station", "Station"), L("Zomers", "Summers"), L("Gehomog.", "Homog."), L("Spreiding", "Spread"),
+               L("Trend TXx station", "TXx trend station"), L("Trend TXx ERA5", "TXx trend ERA5"), L("Gedrag", "Behaviour"),
+               L("MAE ruw", "MAE raw"), "MAE QM", "MAE QDM"],
+              [[r.naam, f"{int(r.get('zomers_1951_1990', 0))}+{int(r.get('zomers_1991_2025', 0))}" if "zomers_1951_1990" in r else "–",
+                ja if r.get("gehomogeniseerd", False) else nee, g2(r.spreiding), f2(r.trend_txx_obs), f2(r.trend_txx_era5),
+                r.gedrag, g2(r.ruw_mae), g2(r.qm_mae), g2(r.qdm_mae)] for _, r in b.knmi.iterrows()])
+        weg = b.knmi_alle[~b.knmi_alle.stn.isin(b.knmi.stn)] if b.knmi_alle is not None else None
+        if weg is not None and len(weg):
+            for _, r in weg.iterrows():
+                punt(L(f"{r.naam} is niet gebruikt: te weinig zomers met een dagmaximum ({int(r.get('zomers_1951_1990', 0))} in "
+                       f"1951–1990, {int(r.get('zomers_1991_2025', 0))} in 1991–2025; gegevens "
+                       f"{int(r.get('eerste_zomer', 0))}–{int(r.get('laatste_zomer', 0))}).",
+                       f"{r.naam} was not used: too few summers with a daily maximum ({int(r.get('zomers_1951_1990', 0))} in "
+                       f"1951–1990, {int(r.get('zomers_1991_2025', 0))} in 1991–2025; data "
+                       f"{int(r.get('eerste_zomer', 0))}–{int(r.get('laatste_zomer', 0))})."))
+        punt(L("Het KNMI noemt zijn daggegevens mogelijk inhomogeen; van deze stations zijn alleen de temperatuurreeksen "
+               "van De Kooy, De Bilt en Vlissingen gehomogeniseerd. Alleen voor die drie zijn de trends betrouwbaar; voor de "
+               "andere zijn ze een aanwijzing.",
+               "KNMI calls its daily data possibly inhomogeneous; of these stations only the temperature series of De Kooy, De "
+               "Bilt and Vlissingen are homogenised. Only for those three are the trends reliable; for the others they are an "
+               "indication."))
+        punt(L("De GEV-koppeling moet buiten het bereik van de leerperiode extrapoleren en kan daardoor de recentste "
+               "uitschieters overschatten (zie De Kooy).",
+               "The GEV mapping has to extrapolate beyond the range of the training period and can therefore overestimate the "
+               "most recent extremes (see De Kooy)."))
         p(L("Trends in °C per decennium (Theil-Sen, mei–september 1951–2025). MAE: TXx 1991–2025 na GEV-mapping "
             "gefit op 1951–1990 (QM: gewone mapping, QDM: trendbehoudend).",
             "Trends in °C per decade (Theil-Sen, May–September 1951–2025). MAE: TXx 1991–2025 after GEV mapping "
             "fitted on 1951–1990 (QM: standard mapping, QDM: trend-preserving)."), cursief=True)
         for f in b.knmi_fig[:2]:
-            figuur(f, f.stem.replace("knmi_txx_", L("Figuur: TXx per zomer, station ", "Figure: TXx per summer, station ")))
+            stn = int(f.stem.split("_")[-1])
+            naam = b.knmi.loc[b.knmi.stn == stn, "naam"]
+            naam = naam.iloc[0] if len(naam) else str(stn)
+            figuur(f, L(f"Figuur: hoogste dagmaximum per zomer, {naam}.", f"Figure: highest daily maximum per summer, {naam}."))
     else:
         p(T["nog_niet"][taal], cursief=True)
 
@@ -389,11 +534,19 @@ def maak(werk: Path, taal: str, uit: Path):
         for zone, u in b.factoren["zones"].items():
             k = u["keuze"]
             ja, nee = L("ja", "yes"), L("nee", "no")
-            rijen.append([z(zone, taal), u["variant"], ja if k.get("nacht") == "kust_uit" else nee,
-                          k.get("drempel"), str(k.get("f_modus")), "suite" if k.get("c") is None else g2(k.get("c")),
-                          ja if k.get("geen") else nee])
+            over = u.get("overnemen", u.get("beter_dan_suite"))
+            if k.get("geen"):
+                rijen.append([z(zone, taal), u["variant"], "–", "–", "–", "–", ja, ja if over else nee])
+            else:
+                fm = k.get("f_modus")
+                rijen.append([z(zone, taal), u["variant"], ja if k.get("nacht") == "kust_uit" else nee,
+                              k.get("drempel"), "NL" if fm == "nl" else f2(fm, 1),
+                              "suite" if k.get("c") is None else g2(k.get("c")), nee, ja if over else nee])
         tabel([L("Zone", "Zone"), "", L("Nacht uit (kust)", "Night off (coast)"), L("Drempel", "Threshold"),
-               "f_land", L("Eiland c", "Island c"), L("Geen correctie", "No correction")], rijen)
+               L("f_land-verschuiving", "f_land offset"), L("Eiland c", "Island c"), L("Geen correctie", "No correction"),
+               L("Overgenomen", "Adopted")], rijen)
+        p(L("Niet overgenomen betekent: in die zone blijft de huidige suite.",
+            "Not adopted means: the current suite stays in that zone."), cursief=True)
     else:
         p(T["nog_niet"][taal], cursief=True)
 
@@ -432,8 +585,28 @@ def maak(werk: Path, taal: str, uit: Path):
                   "Airports are not always representative of where people experience heat (city, beach)."),
                 L("De land-zeekaart van de suite kent geen binnenmeren; de merenvariant is apart getoetst.",
                   "The suite's land-sea mask has no inland lakes; the lake variant was tested separately."),
-                L("Het gedrag van de fout (A of B) is alleen met lange reeksen te bepalen; hier alleen voor Nederland.",
-                  "The behaviour of the error (A or B) can only be determined with long series; here only for the Netherlands.")):
+                L("Het gedrag van de fout (A of B) is alleen met lange reeksen te bepalen; hier alleen voor Nederland, en "
+                  "betrouwbaar alleen voor de drie gehomogeniseerde KNMI-reeksen.",
+                  "The behaviour of the error (A or B) can only be determined with long series; here only for the "
+                  "Netherlands, and reliably only for the three homogenised KNMI series."),
+                L("Zonegrenzen volgen vaste regels (Köppen-klasse en de vakken voor koude kusten). Brookings, Monte Real en "
+                  "Geraldton gedragen zich als koude kust maar vallen volgens die regels onder Mediterraan; ze zijn bewust "
+                  "niet achteraf verplaatst.",
+                  "Zone borders follow fixed rules (Köppen class and the cold-coast boxes). Brookings, Monte Real and "
+                  "Geraldton behave like cold coasts but fall under Mediterranean by those rules; they were deliberately not "
+                  "moved afterwards."),
+                L("De zone Koude kust heeft geen binnenlandcontroles: de koude vakken liggen vrijwel alleen langs de kust.",
+                  "The cold-coast zone has no inland controls: the cold boxes lie almost only along the coast."),
+                L("De homogeniteitstoets kon de oorzaak van een sprong vaak niet vaststellen; stations zonder bevestigde "
+                  "verandering zijn erin gebleven.",
+                  "The homogeneity check often could not establish the cause of a step; stations without a confirmed change "
+                  "stayed in."),
+                L("Het principe voor overname per zone is vastgelegd nadat de uitkomsten bekend waren.",
+                  "The principle for adoption per zone was fixed after the results were known."),
+                L("Vocht, wind en straling zijn niet gecorrigeerd; WBGT en UTCI aan de kust erven die fouten (zie het "
+                  "literatuuroverzicht en de verkennende analyse 6c van het analyseplan).",
+                  "Humidity, wind and radiation are not corrected; WBGT and UTCI at the coast inherit those errors (see the "
+                  "literature review and the exploratory analysis 6c of the analysis plan).")):
         punt(zin)
 
     kop(L("Conclusies", "Conclusions"))
@@ -443,45 +616,145 @@ def maak(werk: Path, taal: str, uit: Path):
     kop(L("Bronnen", "References"))
     for ref in BRONNEN:
         p(ref if nl else ref.replace(" e.a.", " et al."))
+    bijlagen(d, b, taal, werk, kop, p, tabel, figuur, groot)
     d.save(uit)
     return b.compleet
+
+
+def vorm_tekst(u, taal):
+    """Readable description of a chosen form."""
+    nl = taal == "nl"
+    k = u.get("keuze", {})
+    if k.get("geen"):
+        return "geen correctie" if nl else "no correction"
+    delen = []
+    if k.get("nacht") == "kust_uit":
+        delen.append("geen nachtcorrectie aan de kust" if nl else "no night correction at the coast")
+    fm = k.get("f_modus")
+    if isinstance(fm, (int, float)) and not isinstance(fm, bool):
+        delen.append((f"landreferentie {fm:+.1f} °C" if nl else f"land reference {fm:+.1f} °C"))
+    if k.get("c") is not None:
+        delen.append((f"eilandterm {k['c']:.1f}" if nl else f"island term {k['c']:.1f}"))
+    if k.get("drempel") == "klimaat":
+        delen.append("alleen de warmste dagen van het eigen klimaat" if nl else "only the warmest days of the own climate")
+    return ("huidige suite" if nl else "current suite") if not delen else "; ".join(delen)
+
+
+def _breed(b: Bron):
+    """Per station: raw, suite and chosen form side by side (from the result files)."""
+    if b.basis is None:
+        return None
+    w = b.basis.pivot_table(index=["icao", "zone", "type", "rol"], columns="variant",
+                            values=["txx", "dagmax_gem", "dagmax_mae", "nacht_mae", "spreiding"]).reset_index()
+    w.columns = ["_".join(str(x) for x in c if x) for c in w.columns]
+    w = w.rename(columns=lambda c: c.replace("_ongecorrigeerd", "_ruw").replace("_suite nu", "_suite"))
+    if b.gekozen is not None:
+        g = b.gekozen[["icao", "txx", "dagmax_gem", "dagmax_mae", "nacht_mae"]].add_suffix("_nieuw")
+        w = w.merge(g.rename(columns={"icao_nieuw": "icao"}), on="icao", how="left")
+    return w
+
+
+def bevindingen(b: Bron, taal):
+    """Patterns found per station, each with the stations concerned (from the result files)."""
+    nl = taal == "nl"
+    w = _breed(b)
+    uit = []
+    if w is None:
+        return [T["nog_niet"][taal]]
+
+    def lijst(df):
+        return ", ".join(f"{r.icao} ({r.zone})" for _, r in df.iterrows())
+    warm = w[w.dagmax_gem_ruw > 1.0].sort_values("dagmax_gem_ruw", ascending=False)
+    if len(warm):
+        uit.append((f"ERA5 zonder correctie is gemiddeld al meer dan 1 °C te warm bij {len(warm)} stations: {lijst(warm)}. "
+                    "Vooral op koude kusten mist ERA5 de koele zeelaag en mengt het hete binnenland mee; een correctie die "
+                    "naar de landcellen trekt, kan dat niet herstellen." if nl else
+                    f"Uncorrected ERA5 is already more than 1 °C too warm on average at {len(warm)} stations: {lijst(warm)}. "
+                    "Especially on cold coasts ERA5 misses the cool marine layer and mixes in the hot interior; a correction "
+                    "that pulls towards the land cells cannot repair that."))
+    zee = w[(w.spreiding_ruw < 0.45) & (w.dagmax_gem_ruw < -2.0)]
+    if len(zee):
+        uit.append((f"ERA5 gedraagt zich als zee (spreiding onder 0,45 en gemiddeld meer dan 2 °C te koel) bij: {lijst(zee)}. "
+                    "Op zulke plekken is ERA5 zonder waarschuwing onbruikbaar voor hitte." if nl else
+                    f"ERA5 behaves like sea (spread below 0.45 and on average more than 2 °C too cool) at: {lijst(zee)}. At "
+                    "such places ERA5 is unusable for heat without a warning."))
+    over = w[(w.dagmax_mae_suite - w.dagmax_mae_ruw) > 1.0].sort_values("dagmax_mae_suite", ascending=False)
+    if len(over):
+        uit.append((f"De huidige suite maakt de MAE van het dagmaximum meer dan 1 °C slechter bij: {lijst(over)}. Meestal "
+                    "liggen de landcellen dan in een heter binnenland (woestijn, hoogvlakte) dan het kuststation." if nl else
+                    f"The current suite makes the daily-maximum MAE more than 1 °C worse at: {lijst(over)}. Usually the land "
+                    "cells then lie in a hotter interior (desert, plateau) than the coastal station."))
+    bin_ = w[(w.type == "landinwaarts") & (w.dagmax_gem_suite < w.dagmax_gem_ruw - 0.3)]
+    if len(bin_):
+        uit.append((f"Bij binnenlandcontroles koelt de huidige suite het dagmaximum af: {lijst(bin_)}." if nl else
+                    f"At inland controls the current suite cools the daily maximum: {lijst(bin_)}."))
+    if "nacht_mae_nieuw" in w:
+        kust = w[w.type.isin(["kust", "eiland"])]
+        nacht = kust[(kust.nacht_mae_nieuw - kust.nacht_mae_ruw) > 1.0]
+        if len(nacht):
+            uit.append((f"Met de gekozen vorm wordt de nachtfout meer dan 1 °C groter bij: {lijst(nacht)}, hoewel de "
+                        "nachtcorrectie aan de kust uit staat. De regel gebruikt de kustdefinitie van de suite (aandeel land "
+                        "in de cel), niet die van THALASSA (afstand tot zee); voor deze stations blijft de nachtcorrectie dus "
+                        "aan. Dit moet worden opgelost vóór de factoren in Thermopoulos komen." if nl else
+                        f"With the chosen form the night error grows by more than 1 °C at: {lijst(nacht)}, although the night "
+                        "correction at the coast is off. The rule uses the suite's coast definition (land share of the cell), "
+                        "not THALASSA's (distance to sea); for these stations the night correction therefore stays on. This "
+                        "must be solved before the factors go into Thermopoulos."))
+    uit.append(("Brookings (KBOK), Monte Real (LPMR) en Geraldton (YGEL) gedragen zich als koude kust, maar vallen volgens de "
+                "vastgelegde regels onder Mediterraan; zie Beperkingen." if nl else
+                "Brookings (KBOK), Monte Real (LPMR) and Geraldton (YGEL) behave like cold coasts but fall under Mediterranean "
+                "by the fixed rules; see Limitations."))
+    return uit
 
 
 def samenvatting(b: Bron, taal):
     nl = taal == "nl"
     uit = []
     if b.stations is not None:
-        rollen = set(b.stations.rol.astype(str).str.split(" ").str[0])
-        objectief = bool(rollen & {"toets", "controle", "meer"})
         n, nz = len(b.stations), b.stations.zone.nunique()
-        if objectief:
-            uit.append(f"{n} stations in {nz} zones, objectief gekozen." if nl else
-                       f"{n} stations in {nz} zones, chosen objectively.")
-        else:
-            uit.append(f"{n} stations in {nz} zones; nog alleen de ontwerpstations, nog niet de wereldwijde selectie." if nl
-                       else f"{n} stations in {nz} zones; so far only the design stations, not yet the worldwide selection.")
+        weg = f" ({len(b.uitgesloten)} uitgesloten om een breuk in de meetreeks: {', '.join(sorted(b.uitgesloten))})" \
+            if b.uitgesloten and nl else (f" ({len(b.uitgesloten)} dropped for a break in the record: "
+                                          f"{', '.join(sorted(b.uitgesloten))})" if b.uitgesloten else "")
+        uit.append(f"{n} stations geanalyseerd in {nz} zones, objectief gekozen{weg}." if nl else
+                   f"{n} stations analysed in {nz} zones, chosen objectively{weg}.")
+    if b.basis is not None:
+        g = b.basis.groupby("variant").mean(numeric_only=True)
+        uit.append((f"ERA5 zonder correctie is aan de kust op de warmste dag gemiddeld {f2(g.loc['ongecorrigeerd'].txx)} °C "
+                    f"te koel; met de huidige correctie {f2(g.loc['suite nu'].txx)} °C." if nl else
+                    f"Uncorrected ERA5 is on average {f2(g.loc['ongecorrigeerd'].txx)} °C off on the warmest day at the coast; "
+                    f"with the current correction {f2(g.loc['suite nu'].txx)} °C."))
     if b.diag is not None:
-        k = b.diag.spreiding_ruw.mean()
-        ks = b.diag.spreiding_suite.mean()
+        k, ks = b.diag.spreiding_ruw.mean(), b.diag.spreiding_suite.mean()
         uit.append((f"ERA5 heeft gemiddeld {k*100:.0f}% van de werkelijke dag-op-dagspreiding van het dagmaximum; met de "
                     f"kustcorrectie van de suite {ks*100:.0f}%." if nl else
                     f"ERA5 has on average {k*100:.0f}% of the real day-to-day spread of the daily maximum; with the suite's "
                     f"coastal correction {ks*100:.0f}%."))
-    if b.basis is not None:
-        g = b.basis.groupby("variant").mean(numeric_only=True)
-        uit.append((f"Ongecorrigeerd is de TXx-fout gemiddeld {f2(g.loc['ongecorrigeerd'].txx)} °C; met de huidige "
-                    f"correctie {f2(g.loc['suite nu'].txx)} °C." if nl else
-                    f"Uncorrected, the TXx error averages {f2(g.loc['ongecorrigeerd'].txx)} °C; with the current "
-                    f"correction {f2(g.loc['suite nu'].txx)} °C."))
     if b.factoren is not None:
         for zone, u in b.factoren["zones"].items():
-            uit.append((f"{zone}: gekozen vorm ‘{u['label']}’; op de toetsstations: {u.get('oordeel_fase4', 'n.v.t.')}."
-                        if nl else f"{ZONE_EN.get(zone, zone)}: chosen form '{u['label']}'; on the test stations: "
-                        f"{ {'werkt': 'works', 'werkt niet': 'does not work', 'onbeslist': 'undecided'}.get(u.get('oordeel_fase4'), 'n/a') }."))
-    if b.knmi is not None:
+            tg, ts, t0 = u.get("toets_gekozen", {}), u.get("toets_suite", {}), u.get("toets_ongecorrigeerd", {})
+            over = u.get("overnemen", u.get("beter_dan_suite"))
+            uit.append((f"{zone}: {vorm_tekst(u, taal)}. Op de toetsstations MAE {g2(tg.get('dagmax_mae'))} °C, tegen "
+                        f"{g2(ts.get('dagmax_mae'))} met de suite en {g2(t0.get('dagmax_mae'))} zonder correctie. "
+                        f"{'Overgenomen.' if over else 'Niet overgenomen: de suite blijft.'}" if nl else
+                        f"{ZONE_EN.get(zone, zone)}: {vorm_tekst(u, taal)}. On the test stations MAE "
+                        f"{g2(tg.get('dagmax_mae'))} °C, against {g2(ts.get('dagmax_mae'))} with the suite and "
+                        f"{g2(t0.get('dagmax_mae'))} without correction. {'Adopted.' if over else 'Not adopted: the suite stays.'}"))
+    if b.meren is not None:
+        g = b.meren.groupby("variant").mean(numeric_only=True)
+        met = [i for i in g.index if "met meren" in str(i)]
+        zonder = [i for i in g.index if "zonder meren" in str(i)]
+        if met and zonder:
+            helpt = g.loc[met[0]].dagmax_mae < g.loc[zonder[0]].dagmax_mae and \
+                abs(g.loc[met[0]].txx) <= abs(g.loc[zonder[0]].txx) + 0.3
+            uit.append((f"Grote binnenmeren: het meermasker {'helpt' if helpt else 'helpt niet'} (n = {b.meren.icao.nunique()})."
+                        if nl else f"Large inland lakes: the lake mask {'helps' if helpt else 'does not help'} "
+                        f"(n = {b.meren.icao.nunique()})."))
+    if b.knmi is not None and len(b.knmi):
         gedrag = ", ".join(f"{r.naam}: {r.gedrag}" for _, r in b.knmi.iterrows())
-        uit.append((f"Gedrag van de ERA5-fout aan de Nederlandse kust (A = schuift mee, B = groeit met hitte): {gedrag}."
-                    if nl else f"Behaviour of the ERA5 error at the Dutch coast (A = shifts along, B = grows with heat): {gedrag}."))
+        uit.append((f"Gedrag van de ERA5-fout aan de Nederlandse kust (A = schuift mee, B = groeit met hitte): {gedrag}; "
+                    "betrouwbaar alleen voor de gehomogeniseerde reeksen van De Kooy, De Bilt en Vlissingen." if nl else
+                    f"Behaviour of the ERA5 error at the Dutch coast (A = shifts along, B = grows with heat): {gedrag}; reliable "
+                    "only for the homogenised series of De Kooy, De Bilt and Vlissingen."))
     uit.append("Voor Nederland blijft de correctie ongewijzigd." if nl else "For the Netherlands the correction stays unchanged.")
     return uit
 
@@ -489,48 +762,63 @@ def samenvatting(b: Bron, taal):
 def gevolgen(b: Bron, taal):
     nl = taal == "nl"
     uit = [
-        ("HESTIA en PYROX (terugblik op een evenement): het niveau van de hitte telt. De kustcorrectie herstelt aan de kust "
-         "het niveau en de spreiding; buiten Nederland wordt de vorm per zone zoals in het parameterbestand, na goedkeuring."
+        ("HESTIA en PYROX (terugblik op een evenement): het niveau van de hitte telt. Buiten Nederland wordt de vorm per "
+         "zone zoals in het parameterbestand waar die is overgenomen; elders blijft de huidige suite." if nl else
+         "HESTIA and PYROX (hindcast of an event): the level of the heat matters. Outside the Netherlands the form per zone "
+         "follows the parameter file where it was adopted; elsewhere the current suite stays."),
+        ("Voor de inbouw moet de kustdefinitie van suite en THALASSA gelijk worden gemaakt (zie Bevindingen per station), "
+         "en moet de suite de zone van een plek kennen (Köppen-kaart en de vakken voor koude kusten, met controlesom)."
          if nl else
-         "HESTIA and PYROX (hindcast of an event): the level of the heat matters. The coastal correction restores level and "
-         "spread at the coast; outside the Netherlands the form per zone follows the parameter file, after approval."),
+         "Before building it in, the coast definition of suite and THALASSA must be made the same (see Findings per "
+         "station), and the suite must know the zone of a place (Köppen map and cold-coast boxes, with checksum)."),
+        ("Waarschuwing nodig: op koude kusten is ERA5 vaak te warm, en op kleine eilanden in koude zeestromen gedraagt ERA5 "
+         "zich als zee. Daar helpt geen kustcorrectie." if nl else
+         "Warning needed: on cold coasts ERA5 is often too warm, and on small islands in cold currents ERA5 behaves like sea. "
+         "No coastal correction helps there."),
         ("Klimatos (zonder correctie, met waarschuwing): absolute getallen aan de kust (HEAT-Lim-uren, kans op 35 °C, EHS "
-         "per 1000 deelnemers) zijn te gunstig." if nl else
+         "per 1000 deelnemers) zijn te gunstig. De gemeten onderschatting van de warmste dag per zone kan in die "
+         "waarschuwing worden genoemd." if nl else
          "Klimatos (no correction, with a warning): absolute numbers at the coast (HEAT-Lim hours, chance of 35 °C, EHS "
-         "per 1000 participants) are too favourable."),
+         "per 1000 participants) are too favourable. The measured underestimation of the warmest day per zone can be "
+         "named in that warning."),
         ("Klimatos, EHS-verhouding: een vaste kalibratiefout valt weg in de verhouding, een te smalle verdeling niet. De "
          "verhouding kan aan de kust te hoog uitvallen; de tekst in de suite die haar ‘robuust’ noemt, verdient "
          "deze kanttekening." if nl else
          "Klimatos, EHS ratio: a fixed calibration error cancels in the ratio, a too narrow distribution does not. The "
          "ratio can come out too high at the coast; the suite's text that calls it 'robust' deserves this caveat."),
     ]
-    if b.knmi is not None:
-        gedr = set(b.knmi.gedrag)
-        if gedr == {"A"}:
-            uit.append("Klimatos-trends aan de Nederlandse kust: de ERA5-fout schuift mee; trends zijn bruikbaar." if nl else
-                       "Klimatos trends at the Dutch coast: the ERA5 error shifts along; trends are usable.")
-        elif "B" in gedr:
-            uit.append("Klimatos-trends: bij een of meer stations groeit de ERA5-fout met de hitte; trends kunnen daar te zwak zijn."
-                       if nl else "Klimatos trends: at one or more stations the ERA5 error grows with the heat; trends can be too weak there.")
+    if b.knmi is not None and len(b.knmi):
         if (b.knmi.qm_mae < b.knmi.ruw_mae).mean() >= 0.5:
-            uit.append("GEV-quantile mapping met een KNMI-station verbetert de jaarmaxima van ERA5; geschikt als optie voor Klimatos waar een lange stationsreeks bestaat."
-                       if nl else "GEV quantile mapping with a KNMI station improves the ERA5 annual maxima; suitable as an option for Klimatos where a long station series exists.")
-    else:
-        uit.append("Of Klimatos-trends aan de kust kloppen, beslist de KNMI-vergelijking (nog niet gedraaid)." if nl else
-                   "Whether Klimatos trends at the coast are right is decided by the KNMI comparison (not yet run).")
+            uit.append("GEV-quantile mapping met een KNMI-station verbetert de jaarmaxima van ERA5; geschikt als optie voor "
+                       "Klimatos waar een lange, homogene stationsreeks bestaat." if nl else
+                       "GEV quantile mapping with a KNMI station improves the ERA5 annual maxima; suitable as an option for "
+                       "Klimatos where a long, homogeneous station series exists.")
     return uit
 
 
 def conclusies(b: Bron, taal):
     nl = taal == "nl"
     uit = []
+    if b.basis is not None:
+        uit.append(("ERA5 is aan de kust op de warmste dag wereldwijd te koel, en schommelt van dag tot dag te weinig." if nl
+                    else "At the coast ERA5 is too cool on the warmest day worldwide, and varies too little from day to day."))
     if b.factoren is not None:
-        werkt = [z_ for z_, u in b.factoren["zones"].items() if u.get("oordeel_fase4") == "werkt"]
-        uit.append((f"Op de toetsstations werkt de gekozen vorm in: {', '.join(werkt) or 'geen zone'}." if nl else
-                    f"On the test stations the chosen form works in: {', '.join(ZONE_EN.get(x, x) for x in werkt) or 'no zone'}."))
+        over = [z_ for z_, u in b.factoren["zones"].items() if u.get("overnemen", u.get("beter_dan_suite"))]
+        niet = [z_ for z_, u in b.factoren["zones"].items() if not u.get("overnemen", u.get("beter_dan_suite"))]
+        geen = [z_ for z_, u in b.factoren["zones"].items() if u.get("keuze", {}).get("geen")
+                and u.get("overnemen", u.get("beter_dan_suite"))]
+        uit.append((f"De Nederlandse correctie past niet overal: de vorm verschilt per klimaatzone. Overgenomen in: "
+                    f"{', '.join(over) or 'geen zone'}; daarvan zonder correctie: {', '.join(geen) or 'geen'}. De suite blijft "
+                    f"in: {', '.join(niet) or 'geen zone'}." if nl else
+                    f"The Dutch correction does not fit everywhere: the form differs per climate zone. Adopted in: "
+                    f"{', '.join(ZONE_EN.get(x, x) for x in over) or 'no zone'}; of which without correction: "
+                    f"{', '.join(ZONE_EN.get(x, x) for x in geen) or 'none'}. The suite stays in: "
+                    f"{', '.join(ZONE_EN.get(x, x) for x in niet) or 'no zone'}."))
     if b.diag is not None:
-        uit.append(("ERA5 is aan de kust bij hitte te vlak; de kustcorrectie herstelt gemiddeld de spreiding." if nl else
-                    "ERA5 is too flat in heat at the coast; the coastal correction restores the spread on average."))
+        uit.append(("Waar de correctie misgaat, ligt de oorzaak in de referentie: de landcellen zijn in droge, mediterrane en "
+                    "koude-kustzones 's middags warmer dan het kuststation." if nl else
+                    "Where the correction fails, the cause lies in the reference: in arid, Mediterranean and cold-coast zones "
+                    "the land cells are warmer than the coastal station in the afternoon."))
     uit.append(("Het aantal hittedagen uit ERA5 is te laag; verhoudingen (‘x keer zo vaak’) kunnen te hoog zijn." if nl else
                 "The number of hot days from ERA5 is too low; ratios ('x times as often') can be too high."))
     if not b.compleet:
@@ -539,13 +827,94 @@ def conclusies(b: Bron, taal):
     return uit
 
 
+def bijlagen(d, b: Bron, taal, werk: Path, kop, p, tabel, figuur, groot):
+    """Appendices: all stations with results without, with the current and with the chosen
+    correction; lake stations; dropped stations; the Köppen map with the stations."""
+    from docx.enum.section import WD_ORIENT, WD_SECTION
+    from docx.shared import Pt
+    nl = taal == "nl"
+
+    def L(n, e):
+        return n if nl else e
+
+    sec = d.add_section(WD_SECTION.NEW_PAGE)
+    sec.orientation = WD_ORIENT.LANDSCAPE
+    sec.page_width, sec.page_height = sec.page_height, sec.page_width
+    w = _breed(b)
+    kop(L("Bijlage A. Alle stations: zonder, met de huidige en met de gekozen correctie",
+          "Appendix A. All stations: without, with the current and with the chosen correction"))
+    p(L("Fouten in °C (ERA5 − meting), over vijf seizoenen 2018–2022. Ruw = ERA5 zonder correctie; suite = huidige "
+        "kustcorrectie; nieuw = de gekozen vorm van de zone (ook waar die niet is overgenomen). Lettergrootte in deze "
+        "bijlage kleiner om de tabel leesbaar op één regel per station te houden.",
+        "Errors in °C (ERA5 − observation), over five seasons 2018–2022. Raw = uncorrected ERA5; suite = current coastal "
+        "correction; new = the chosen form of the zone (also where it was not adopted)."))
+    if w is None:
+        p(T["nog_niet"][taal], cursief=True)
+    else:
+        for zone in [z_ for z_ in CONFIG["zones_in_onderzoek"] if z_ in set(w.zone)]:
+            u = (b.factoren or {}).get("zones", {}).get(zone, {})
+            over = u.get("overnemen", u.get("beter_dan_suite"))
+            kop(f"{z(zone, taal)}: {vorm_tekst(u, taal) if u else '–'}"
+                + (L(" (overgenomen)", " (adopted)") if over else L(" (niet overgenomen)", " (not adopted)") if u else ""), 2)
+            sel = w[(w.zone == zone) & (w.type != "meer")].sort_values(["type", "icao"])
+            rijen = [[r.icao, str(b.namen.get(r.icao, ""))[:24].title(), r.type, str(r.rol).split(" ")[0],
+                      f2(r.txx_ruw), f2(r.txx_suite), f2(r.get("txx_nieuw")),
+                      g2(r.dagmax_mae_ruw), g2(r.dagmax_mae_suite), g2(r.get("dagmax_mae_nieuw")),
+                      g2(r.nacht_mae_ruw), g2(r.nacht_mae_suite), g2(r.get("nacht_mae_nieuw")), g2(r.spreiding_ruw)]
+                     for _, r in sel.iterrows()]
+            t = tabel(["ICAO", L("Naam", "Name"), "Type", L("Rol", "Role"), L("TXx ruw", "TXx raw"), "TXx suite",
+                       L("TXx nieuw", "TXx new"), L("MAE ruw", "MAE raw"), "MAE suite", L("MAE nieuw", "MAE new"),
+                       L("Nacht ruw", "Night raw"), L("Nacht suite", "Night suite"), L("Nacht nieuw", "Night new"),
+                       L("Spreiding", "Spread")], rijen)
+            for row in t.rows:
+                for c in row.cells:
+                    for par in c.paragraphs:
+                        for run in par.runs:
+                            run.font.size = Pt(10 if groot else 9)
+    kop(L("Bijlage B. Meerstations", "Appendix B. Lake stations"))
+    if b.meren is not None:
+        m = b.meren.pivot_table(index="icao", columns="variant", values=["txx", "dagmax_mae", "nacht_mae"])
+        var = list(dict.fromkeys(b.meren.variant))
+        rijen = [[i, str(b.namen.get(i, ""))[:24].title()] + [f2(m.loc[i, ("txx", v)]) for v in var]
+                 + [g2(m.loc[i, ("dagmax_mae", v)]) for v in var] for i in m.index]
+        tabel(["ICAO", L("Naam", "Name")] + [f"TXx {v}" for v in var] + [f"MAE {v}" for v in var], rijen)
+    else:
+        p(T["nog_niet"][taal], cursief=True)
+    kop(L("Bijlage C. Uitgesloten stations", "Appendix C. Dropped stations"))
+    if b.uitgesloten:
+        tabel([L("Station", "Station"), L("Naam", "Name"), L("Reden", "Reason")],
+              [[k, str(b.namen.get(k, "")).title(), v] for k, v in sorted(b.uitgesloten.items())])
+    else:
+        p(L("Geen.", "None."))
+    kop(L("Bijlage D. Köppen-Geigerkaart met de stations", "Appendix D. Köppen-Geiger map with the stations"))
+    if KOPPEN.exists() and b.stations_alle is not None:
+        from .kaarten import koppenkaart
+        kp = werk / "resultaten" / f"_koppen_kaart_{taal}.png"
+        try:
+            koppenkaart(b.stations_alle, kp, KOPPEN,
+                        L("THALASSA – stations op de Köppen-Geigerkaart (1991–2020)",
+                          "THALASSA – stations on the Köppen-Geiger map (1991–2020)"),
+                        uitgesloten=list(b.uitgesloten), taal=taal)
+            figuur(kp, L("Köppen-Geigerklassen volgens Beck e.a. (2023), 1991–2020, 0,1°. Wit = geanalyseerd station "
+                         "(vorm = rol), rood kruis = uitgesloten om homogeniteit.",
+                         "Köppen-Geiger classes after Beck et al. (2023), 1991–2020, 0.1°. White = analysed station "
+                         "(shape = role), red cross = dropped for homogeneity."), breedte=24)
+        except Exception as e:  # noqa: BLE001 - the report must still be written
+            p(L(f"Kaart niet gemaakt: {e}", f"Map not made: {e}"), cursief=True)
+    else:
+        p(L("Köppen-kaart niet gevonden (data/koppen_geiger_0p1.tif).", "Köppen map not found (data/koppen_geiger_0p1.tif)."),
+          cursief=True)
+
+
 BRONNEN = [
     "Beck, H.E. e.a. (2023). High-resolution (1 km) Köppen-Geiger maps for 1901–2099. Scientific Data 10, 724.",
     "Hersbach, H. e.a. (2020). The ERA5 global reanalysis. Q. J. R. Meteorol. Soc. 146, 1999–2049.",
     "Katz, R.W. & Brown, B.G. (1992). Extreme events in a changing climate: variability is more important than averages. Climatic Change 21, 289–302.",
     "Lange, S. (2019). Trend-preserving bias adjustment and statistical downscaling with ISIMIP3BASD. Geosci. Model Dev. 12, 3055–3070.",
-    "Lewis, W., Yuter, S. & Miller, M. (2026). Is ERA5 fit for purpose? EGU General Assembly 2026, EGU26-15265.",
+    "Lewis, W., Yuter, S. & Miller, M. (2026). Is ERA5 fit for purpose? EGU General Assembly 2026, EGU26-15265 (congresbijdrage).",
+    "Venema, V.K.C. e.a. (2012). Benchmarking homogenization algorithms for monthly data. Climate of the Past 8, 89–115.",
+    "Alexandersson, H. (1986). A homogeneity test applied to precipitation data. Journal of Climatology 6, 661–675.",
     "Raymond, C., Matthews, T. & Horton, R.M. (2020). The emergence of heat and humidity too severe for human tolerance. Science Advances 6, eaaw1838.",
     "Iqbal e.a. (2026). ERA5 can overstate changes in the frequency of extreme heat: a New Zealand case study. Int. J. Climatol.",
-    "Natural Earth (10m lakes, public domain); NOAA Integrated Surface Database (ISD-Lite); KNMI daggegevens; Open-Meteo (era5_seamless).",
+    "Natural Earth (10m lakes, public domain); NOAA Integrated Surface Database (ISD-Lite) en stationslijst isd-history; NOAA Historical Observing Metadata Repository (HOMR); KNMI daggegevens; Open-Meteo (era5_seamless).",
 ]

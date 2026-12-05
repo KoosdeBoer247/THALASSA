@@ -46,6 +46,8 @@ STATIONS = {235: "De Kooy", 310: "Vlissingen", 330: "Hoek van Holland", 225: "IJ
 KNMI_URL = "https://cdn.knmi.nl/knmi/map/page/klimatologie/gegevens/daggegevens/etmgeg_{stn}.zip"
 MAANDEN = [5, 6, 7, 8, 9]
 J0, J1, SPLIT = 1951, 2025, 1990
+MIN_ZOMERS = 15            # summers needed in each period (1951-1990 and 1991-2025); version 1.9
+HOMOGEEN = {235, 260, 310}  # KNMI homogenised temperature series among these stations (De Kooy, De Bilt, Vlissingen)
 # Station coordinates (lat, lon). The KNMI etmgeg files carry no coordinates (checked 5 December 2026), so they
 # come from NOAA isd-history (USAF 06xxx0, WBAN 99999), the same station list THALASSA uses elsewhere.
 KNMI_COORD = {235: (52.923, 4.781), 310: (51.450, 3.600), 330: (51.983, 4.100), 225: (52.467, 4.567),
@@ -201,6 +203,13 @@ def main():
                    rl20_obs_1991_2025=rl_obs)
         for naam, o in (("ruw", o_raw), ("qm", o_qm), ("qdm", o_qdm)):
             rij.update({f"{naam}_fout_gem": o[0], f"{naam}_mae": o[1], f"{naam}_rl20": o[2], f"{naam}_trend": o[3]})
+        n_h, n_f = int(len(h)), int(len(f))
+        voldoende = n_h >= MIN_ZOMERS and n_f >= MIN_ZOMERS
+        rij.update(zomers_1951_1990=n_h, zomers_1991_2025=n_f, voldoende_data=voldoende,
+                   gehomogeniseerd=stn in HOMOGEEN, trend_bruikbaar=voldoende and stn in HOMOGEEN,
+                   eerste_zomer=int(txx.index.min()), laatste_zomer=int(txx.index.max()))
+        if not voldoende:
+            rij["gedrag"] = "onvoldoende data"
         rijen.append(rij)
         fig, ax = plt.subplots(figsize=(14, 7))
         ax.plot(txx.index, txx.obs, "k-", lw=2, label=f"KNMI {STATIONS.get(stn, stn)}")
@@ -213,9 +222,15 @@ def main():
         fig.tight_layout()
         fig.savefig(res / f"knmi_txx_{stn}.png", dpi=110)
         plt.close(fig)
-        regels.append(f"{stn} {STATIONS.get(stn, '')}: spread {k_tot:.2f}, TXx trend station {tr_obs[0]:.2f} / "
-                      f"ERA5 {tr_era[0]:.2f} C/decade, behaviour {gedrag}; 1991-2025 MAE raw {o_raw[1]:.2f}, "
-                      f"QM {o_qm[1]:.2f}, QDM {o_qdm[1]:.2f}")
+        if not voldoende:
+            regels.append(f"{stn} {STATIONS.get(stn, '')}: NOT USED - too few summers with a daily maximum "
+                          f"({n_h} in 1951-1990, {n_f} in 1991-2025; at least {MIN_ZOMERS} each needed; "
+                          f"data {int(txx.index.min())}-{int(txx.index.max())})")
+            continue
+        noot = "" if stn in HOMOGEEN else " (series not homogenised: trend only indicative)"
+        regels.append(f"{stn} {STATIONS.get(stn, '')}: {n_h}+{n_f} summers, spread {k_tot:.2f}, TXx trend station "
+                      f"{tr_obs[0]:.2f} / ERA5 {tr_era[0]:.2f} C/decade{noot}, behaviour {gedrag}; 1991-2025 MAE raw "
+                      f"{o_raw[1]:.2f}, QM {o_qm[1]:.2f}, QDM {o_qdm[1]:.2f}")
     if rijen:
         pd.DataFrame(rijen).round(3).to_csv(res / "knmi_per_station.csv", index=False)
     (res / "verslag_07.txt").write_text("\n".join(regels), encoding="utf-8")

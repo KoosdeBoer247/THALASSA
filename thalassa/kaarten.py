@@ -122,3 +122,71 @@ def resultaatkaart(df: pd.DataFrame, kolom: str, pad: Path, titel: str, eenheid=
     fig.tight_layout()
     fig.savefig(pad, dpi=110)
     plt.close(fig)
+
+
+# Köppen-Geiger colours as in the legend of Beck et al. (2018, 2023), classes 1-30
+KOPPEN_RGB = [(0, 0, 255), (0, 120, 255), (70, 170, 250), (255, 0, 0), (255, 150, 150), (245, 165, 0),
+              (255, 220, 100), (255, 255, 0), (200, 200, 0), (150, 150, 0), (150, 255, 150), (100, 200, 100),
+              (50, 150, 50), (200, 255, 80), (100, 255, 80), (50, 200, 0), (255, 0, 255), (200, 0, 200),
+              (150, 50, 150), (150, 100, 150), (170, 175, 255), (90, 120, 220), (75, 80, 180), (50, 0, 135),
+              (0, 255, 255), (55, 200, 255), (0, 125, 125), (0, 70, 95), (178, 178, 178), (102, 102, 102)]
+
+
+def koppen_raster(pad: Path, stap: int = 2):
+    """Köppen classes (0 = water, 1-30) of the Beck et al. GeoTIFF, every
+    `stap`-th pixel (0.1° map -> 0.2° with stap=2), rows from 90 N to 90 S."""
+    try:
+        import rasterio
+        with rasterio.open(pad) as ds:
+            arr = ds.read(1)
+    except ImportError:
+        from PIL import Image
+        Image.MAX_IMAGE_PIXELS = None
+        arr = np.array(Image.open(pad))
+    return np.asarray(arr)[::stap, ::stap]
+
+
+def koppenkaart(df: pd.DataFrame, pad: Path, koppen_tif: Path, titel: str, uitgesloten=None, taal="nl"):
+    """World map of the Köppen-Geiger classes (Beck et al. 2023, 1991-2020)
+    with the analysed stations on top: shape = role, white = analysed,
+    red cross = dropped for homogeneity."""
+    from matplotlib.colors import ListedColormap, BoundaryNorm
+    from matplotlib.lines import Line2D
+    from matplotlib.patches import Patch
+    from .geo import KOPPEN
+    plt = _plt()
+    arr = koppen_raster(koppen_tif)
+    kleuren = [WATER] + ["#%02x%02x%02x" % c for c in KOPPEN_RGB]
+    cmap = ListedColormap(kleuren)
+    norm = BoundaryNorm(np.arange(-0.5, 31.5, 1), cmap.N)
+    fig = plt.figure(figsize=(24, 12.5))
+    ax = fig.add_axes([0.04, 0.08, 0.74, 0.84])
+    ax.imshow(arr, extent=(-180, 180, -90, 90), cmap=cmap, norm=norm, interpolation="nearest", origin="upper")
+    ax.set_xlim(-180, 180)
+    ax.set_ylim(-58, 80)
+    weg = set(uitgesloten or [])
+    for _, r in df.iterrows():
+        if r.icao in weg:
+            ax.plot(r.lon, r.lat, marker="X", ls="", color="#d62728", mec="black", mew=0.9, markersize=15, zorder=4)
+        else:
+            ax.plot(r.lon, r.lat, marker=VORM_ROL.get(_rol_basis(r.rol), "o"), ls="", color="white",
+                    mec="black", mew=1.4, markersize=11, zorder=3)
+    ax.set_title(titel, fontsize=20)
+    ax.set_xlabel("lengtegraad" if taal == "nl" else "longitude")
+    ax.set_ylabel("breedtegraad" if taal == "nl" else "latitude")
+    namen_rol = ({"fit": "fit", "toets": "toets", "controle": "controle (landinwaarts)", "meer": "meer"} if taal == "nl"
+                 else {"fit": "fit", "toets": "test", "controle": "inland control", "meer": "lake"})
+    h = [Line2D([], [], marker=v, ls="", color="white", mec="black", mew=1.4, markersize=11, label=namen_rol[r])
+         for r, v in VORM_ROL.items()]
+    h.append(Line2D([], [], marker="X", ls="", color="#d62728", mec="black", markersize=14,
+                    label="uitgesloten (homogeniteit)" if taal == "nl" else "dropped (homogeneity)"))
+    ax.legend(handles=h, loc="lower left", fontsize=12, framealpha=0.92)
+    lax = fig.add_axes([0.79, 0.08, 0.2, 0.84])
+    lax.axis("off")
+    patches = [Patch(facecolor=kleuren[i], edgecolor="#555", label=KOPPEN[i]) for i in range(1, 31)]
+    lax.legend(handles=patches, loc="upper left", ncol=2, fontsize=12, frameon=False,
+               title="Köppen-Geiger (Beck e.a. 2023)" if taal == "nl" else "Köppen-Geiger (Beck et al. 2023)",
+               title_fontsize=13)
+    fig.savefig(pad, dpi=100, bbox_inches="tight")
+    plt.close(fig)
+    return pad
