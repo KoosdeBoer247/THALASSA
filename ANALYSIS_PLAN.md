@@ -230,7 +230,7 @@ globe and MRT; the error in the ERA5 radiation itself is not measured. Measures,
 | `04_diagnose.py` | 7c6e7dfd4222602c (version 1.4) |
 | `05_fit.py` | 75c4437f4ff66264 |
 | `06_meren.py` | c920bfda4ddde461 |
-| `07_knmi.py` | 7594e0145c7bc62b (version 1.8.1; reads the current KNMI file header) |
+| `07_knmi.py` | ba1f79e847875fa8 (version 1.8.2; station coordinates from isd-history) |
 | `08_rapport.py` | 80f635e265cd1020 |
 | `09_oude_data_omzetten.py` | e7e7bd6146f70ce0 |
 | `10_homogeniteit.py` | 43ce1ce89b4e7d1f (version 1.6.1; quality check, flags only) |
@@ -281,3 +281,10 @@ Note (version 1.8.1, 5 December 2026, before step 7 had produced any result): `0
 coordinates from the current KNMI file header (the colon after the station number is no longer there), so the ERA5
 request went out without coordinates and was refused. The header pattern now accepts both forms; if a header still
 cannot be read, the KNMI coordinates of the six stations are used and printed. No measure or decision changed.
+
+Note (version 1.8.2, 5 December 2026, before the KNMI result was used): the KNMI etmgeg files carry no station
+coordinates at all (header checked on the author's machine), so the run of version 1.8.1 used coordinates typed in
+the script. They are now taken from NOAA isd-history (USAF 06xxx0): De Kooy 52.923/4.781, Vlissingen 51.450/3.600,
+Hoek van Holland 51.983/4.100, IJmuiden 52.467/4.567, Schiphol 52.309/4.764, De Bilt 52.100/5.183 (the 1.8.1 values
+differed by at most 0.03°). ERA5 is fetched again for these coordinates (new cache name); the result of the 1.8.1 run
+is not used.

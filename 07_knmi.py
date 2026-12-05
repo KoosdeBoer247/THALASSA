@@ -46,9 +46,10 @@ STATIONS = {235: "De Kooy", 310: "Vlissingen", 330: "Hoek van Holland", 225: "IJ
 KNMI_URL = "https://cdn.knmi.nl/knmi/map/page/klimatologie/gegevens/daggegevens/etmgeg_{stn}.zip"
 MAANDEN = [5, 6, 7, 8, 9]
 J0, J1, SPLIT = 1951, 2025, 1990
-# KNMI station coordinates (lat, lon), only used when the file header cannot be read.
-KNMI_COORD = {235: (52.928, 4.781), 310: (51.442, 3.596), 330: (51.992, 4.122), 225: (52.463, 4.555),
-              240: (52.318, 4.790), 260: (52.100, 5.180)}
+# Station coordinates (lat, lon). The KNMI etmgeg files carry no coordinates (checked 5 December 2026), so they
+# come from NOAA isd-history (USAF 06xxx0, WBAN 99999), the same station list THALASSA uses elsewhere.
+KNMI_COORD = {235: (52.923, 4.781), 310: (51.450, 3.600), 330: (51.983, 4.100), 225: (52.467, 4.567),
+              240: (52.309, 4.764), 260: (52.100, 5.183)}
 
 
 def lees_knmi(tekst: str):
@@ -70,16 +71,15 @@ def lees_knmi(tekst: str):
     return pd.Series(tx, index=t).dropna(), lat, lon
 
 
-def plaats(stn: int, lat, lon):
-    """Coordinates from the KNMI file header; if the header could not be read,
-    the KNMI station coordinates below (stated loudly). Never None."""
-    if lat is not None and lon is not None:
-        return lat, lon
-    if stn in KNMI_COORD:
-        lat, lon = KNMI_COORD[stn]
-        print(f"   {stn}: coordinates not found in the KNMI file header; using {lat}, {lon}")
-        return lat, lon
-    raise ValueError(f"No coordinates for KNMI station {stn}")
+def plaats(stn: int, lat=None, lon=None):
+    """Station coordinates: from NOAA isd-history (KNMI_COORD). A coordinate line
+    in the KNMI file, should one ever appear again, is only reported, not used."""
+    if stn not in KNMI_COORD:
+        raise ValueError(f"No coordinates for KNMI station {stn}")
+    la, lo = KNMI_COORD[stn]
+    if lat is not None and lon is not None and (abs(lat - la) > 0.02 or abs(lon - lo) > 0.02):
+        print(f"   {stn}: KNMI file gives {lat}, {lon}; isd-history {la}, {lo} is used")
+    return la, lo
 
 
 def knmi_bestand(werk: Path, stn: int) -> str:
@@ -101,8 +101,9 @@ def knmi_bestand(werk: Path, stn: int) -> str:
 
 def era5_dagmax(ek, werk: Path, stn: int, lat: float, lon: float) -> pd.Series:
     # KNMI's TX is the maximum over the day 0-24 UT, so ERA5 is fetched per UTC day as well
-    # (until version 1.3 per local day, Europe/Amsterdam; that cache file is not reused)
-    p = werk / "knmi" / f"era5_dagmax_{stn}_utc.csv"
+    # (until version 1.3 per local day, Europe/Amsterdam; that cache file is not reused).
+    # Since version 1.8.2 the coordinates are those of isd-history; caches from earlier runs are not reused.
+    p = werk / "knmi" / f"era5_dagmax_{stn}_utc_isd.csv"
     if p.exists():
         s = pd.read_csv(p, parse_dates=["datum"], index_col="datum").iloc[:, 0]
         return s

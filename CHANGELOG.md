@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.8.2 – 5 December 2026
+- `07_knmi.py`: the KNMI etmgeg files contain no station coordinates, so the 1.8.1 run used typed-in values. The
+  coordinates now come from NOAA isd-history, the station list THALASSA uses elsewhere (differences up to 0.03°).
+  ERA5 is fetched again under a new cache name (`era5_dagmax_<stn>_utc_isd.csv`); the coordinates used are in
+  `knmi_per_station.csv`.
+
 ## 1.8.1 – 5 December 2026
 - `07_knmi.py`: reads the station coordinates from the current KNMI file header (`# 235   4.781  52.928 ...`, without
   the colon of older files). Before, the coordinates stayed empty, Open-Meteo refused the request ("Cannot initialize
