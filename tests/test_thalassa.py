@@ -125,6 +125,7 @@ def main():
     tmp = Path(tempfile.mkdtemp(prefix="thalassa_test_"))
     cfg = json.loads((ROOT / "thalassa_config.json").read_text(encoding="utf-8"))
     cfg.update(jaren=[2021, 2021], doel_per_zone=4, doel_meren=2, min_jaren=1, aandeel_landinwaarts=0.25)
+    cfg["uitgesloten_homogeniteit"] = {}   # fake stations reuse real ICAO codes; exclusion tested separately
     cfg["fit"].update(delta_f_land_grid=[-1.0, 1.0, 1.0], c_eiland_grid=[0.0, 0.6, 0.3])
     (tmp / "cfg.json").write_text(json.dumps(cfg), encoding="utf-8")
     os.environ["THALASSA_CONFIG"] = str(tmp / "cfg.json")

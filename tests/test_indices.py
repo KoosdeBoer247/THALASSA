@@ -35,6 +35,7 @@ def main():
     tmp = Path(tempfile.mkdtemp(prefix="thalassa_idx_"))
     cfg = json.loads((ROOT / "thalassa_config.json").read_text(encoding="utf-8"))
     cfg.update(jaren=[2021, 2021], doel_per_zone=3, doel_meren=1, min_jaren=1, aandeel_landinwaarts=0.25)
+    cfg["uitgesloten_homogeniteit"] = {}   # fake stations reuse real ICAO codes; exclusion tested separately
     (tmp / "cfg.json").write_text(json.dumps(cfg), encoding="utf-8")
     os.environ["THALASSA_CONFIG"] = str(tmp / "cfg.json")
     os.environ["THALASSA_WERK"] = str(tmp / "werk")

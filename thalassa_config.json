@@ -1,44 +1,129 @@
 {
   "_note": "THALASSA settings. Changing anything here after the analysis plan is frozen means a new, documented version of the plan.",
-  "jaren": [2018, 2022],
+  "jaren": [
+    2018,
+    2022
+  ],
   "_seizoenen": "see thalassa/seizoen.py: south = November-March as one summer named after the year it ends in; Koppen A (tropics) = the whole year",
-  "warme_helft_maanden": {"noord": [5, 6, 7, 8, 9], "zuid": [11, 12, 1, 2, 3]},
-  "koppen_naar_zone": {
-    "Af": "Tropen", "Am": "Tropen", "Aw": "Tropen",
-    "Cfa": "Subtropen", "Cwa": "Subtropen",
-    "Csa": "Mediterraan", "Csb": "Mediterraan", "Csc": "Mediterraan",
-    "BWh": "Droog", "BWk": "Droog", "BSh": "Droog", "BSk": "Droog",
-    "Cfb": "Gematigd", "Cfc": "Gematigd", "Cwb": "Gematigd", "Cwc": "Gematigd",
-    "Dfa": "Gematigd", "Dfb": "Gematigd", "Dwa": "Gematigd", "Dwb": "Gematigd",
-    "Dsa": "Gematigd", "Dsb": "Gematigd",
-    "Dfc": "Arctisch", "Dfd": "Arctisch", "Dwc": "Arctisch", "Dwd": "Arctisch",
-    "Dsc": "Arctisch", "Dsd": "Arctisch", "ET": "Arctisch", "EF": "Arctisch"
+  "warme_helft_maanden": {
+    "noord": [
+      5,
+      6,
+      7,
+      8,
+      9
+    ],
+    "zuid": [
+      11,
+      12,
+      1,
+      2,
+      3
+    ]
   },
-  "zones_in_onderzoek": ["Tropen", "Subtropen", "Mediterraan", "Droog", "Koude kust", "Gematigd"],
+  "koppen_naar_zone": {
+    "Af": "Tropen",
+    "Am": "Tropen",
+    "Aw": "Tropen",
+    "Cfa": "Subtropen",
+    "Cwa": "Subtropen",
+    "Csa": "Mediterraan",
+    "Csb": "Mediterraan",
+    "Csc": "Mediterraan",
+    "BWh": "Droog",
+    "BWk": "Droog",
+    "BSh": "Droog",
+    "BSk": "Droog",
+    "Cfb": "Gematigd",
+    "Cfc": "Gematigd",
+    "Cwb": "Gematigd",
+    "Cwc": "Gematigd",
+    "Dfa": "Gematigd",
+    "Dfb": "Gematigd",
+    "Dwa": "Gematigd",
+    "Dwb": "Gematigd",
+    "Dsa": "Gematigd",
+    "Dsb": "Gematigd",
+    "Dfc": "Arctisch",
+    "Dfd": "Arctisch",
+    "Dwc": "Arctisch",
+    "Dwd": "Arctisch",
+    "Dsc": "Arctisch",
+    "Dsd": "Arctisch",
+    "ET": "Arctisch",
+    "EF": "Arctisch"
+  },
+  "zones_in_onderzoek": [
+    "Tropen",
+    "Subtropen",
+    "Mediterraan",
+    "Droog",
+    "Koude kust",
+    "Gematigd"
+  ],
   "koude_kust_gebieden": {
     "_note": "Eastern-boundary upwelling coasts. A coastal station inside one of these boxes is zone 'Koude kust', whatever its Koppen class. Boxes: lat_min, lat_max, lon_min, lon_max.",
-    "California": [28.0, 42.0, -126.0, -116.0],
-    "Humboldt (Peru-Chili)": [-36.0, -4.0, -82.0, -70.0],
-    "Benguela": [-35.0, -15.0, 10.0, 20.0],
-    "Canarias (NW-Afrika)": [19.0, 33.0, -19.0, -8.0]
+    "California": [
+      28.0,
+      42.0,
+      -126.0,
+      -116.0
+    ],
+    "Humboldt (Peru-Chili)": [
+      -36.0,
+      -4.0,
+      -82.0,
+      -70.0
+    ],
+    "Benguela": [
+      -35.0,
+      -15.0,
+      10.0,
+      20.0
+    ],
+    "Canarias (NW-Afrika)": [
+      19.0,
+      33.0,
+      -19.0,
+      -8.0
+    ]
   },
   "doel_per_zone": 20,
   "doel_meren": 10,
   "aandeel_landinwaarts": 0.15,
   "max_per_regioblok": 3,
   "kust_max_km": 10.0,
-  "landinwaarts_km": [15.0, 60.0],
+  "landinwaarts_km": [
+    15.0,
+    60.0
+  ],
   "meer_max_km": 10.0,
   "meer_min_zee_km": 30.0,
   "regioblok_graden": 30,
   "seed": 2026,
   "min_dekking": 0.75,
   "min_jaren": 4,
-  "uitsluiten_landen_fips": ["NL"],
+  "uitsluiten_landen_fips": [
+    "NL"
+  ],
   "beslis_drempel_C": 0.3,
   "fit": {
-    "delta_f_land_grid": [-3.0, 3.0, 0.25],
-    "c_eiland_grid": [0.0, 1.0, 0.1],
+    "delta_f_land_grid": [
+      -3.0,
+      3.0,
+      0.25
+    ],
+    "c_eiland_grid": [
+      0.0,
+      1.0,
+      0.1
+    ],
     "complexiteit_drempel_C": 0.05
+  },
+  "uitgesloten_homogeniteit": {
+    "_note": "Stations dropped for a shown change at the station itself (ANALYSIS_PLAN section 6b, decided 5 December 2026 on the final run of 10_homogeniteit.py). The analysis steps (thalassa/werk.py) skip them; 10_homogeniteit.py still checks all stations.",
+    "LIRF": "SUSPECT: daily minimum step -1.03 C from 2019-08 against LIRA (Ciampino), LIRF named as the station that changed",
+    "LCLK": "SUSPECT: daily maximum step against LCRA (Akrotiri) from 2019-07, LCLK named as the station that changed",
+    "KDXR": "SUSPECT: daily maximum step against KHPN (Westchester) from 2021-05, KDXR named; daily max +1.50 C and min +1.36 C against ERA5 together"
   }
 }

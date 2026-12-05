@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.8 – 5 December 2026
+- Homogeneity decision recorded in `ANALYSIS_PLAN.md` section 6b, on the final run of `10_homogeniteit.py` (all 118
+  stations with ERA5): LIRF, LCLK and KDXR dropped (SUSPECT, a step at the station shown by a neighbour); all 35 CHECK
+  stations stay in. The eight US CHECK stations were checked in NOAA HOMR: no confirmed move or sensor change in the
+  month of a step (details and caveats in section 6b).
+- `thalassa_config.json`: new `uitgesloten_homogeniteit` (dropped stations with reason). `thalassa/werk.py` leaves
+  them out of steps 03–06 and 11 and prints so; `10_homogeniteit.py` still checks all stations.
+- New `tests/test_uitsluiten.py`; the fake-world tests use an empty exclusion list (their fake stations reuse real
+  ICAO codes).
+- No rule, measure, candidate or threshold changed.
+
 ## 1.7 – 3 December 2026
 - `11_indices.py` also computes the mean radiant temperature (MRT), WBGT in the sun and UTCI in the sun, exactly as
   the Thermopoulos Data Engine does (Liljegren globe, ISO 7726 MRT, wind at 1.5 m with z0 = 0.03 m), with the suite's

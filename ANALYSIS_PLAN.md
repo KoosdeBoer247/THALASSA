@@ -95,7 +95,74 @@ Rule:
 4. The decision per station is recorded here, with its reason, after the last run of `10_homogeniteit.py` and before
    step 3 (`03_toets.py`). After that the station list is frozen with its checksum.
 
-Stations dropped: (to be filled in before step 3)
+### Decision (5 December 2026, before step 3)
+
+Basis: the final run of `10_homogeniteit.py` (version 1.6.1) on 5 December 2026, after step 2 was complete for all
+118 stations: SUSPECT 3, CHECK 35, OK 80, WAIT 0. Output in `<werk>/homogeniteit` (`homogeniteit.csv`, figures,
+`verslag_10.txt`). An earlier run that day still showed 21 stations as WAIT; the cause was that step 2 had been
+finished in the work folder of version 1.5 while the check ran in that of version 1.7. The complete work folder was
+copied over (118 station files) before the final run. Decided by the author on 5 December 2026.
+
+**Stations dropped (rule 2, SUSPECT): 3**
+
+| Station | Zone, role | Reason |
+|---|---|---|
+| LIRF Fiumicino | Mediterraan, fit (step 1) | Pair LIRF–LIRA (Ciampino, 28.5 km): daily minimum step −1.03 °C from 2019-08, LIRF named as the station that changed. Also against ERA5: daily minimum −0.50 °C and daily range +0.62 °C from 2019-06. The daily maximum of the same pair steps −0.77 °C from 2019-06 without telling which station changed. Separately, the share of tenths changes 0.46 → 0.88 around 2022-07 |
+| LCLK Larnaka | Droog, fit (step 1) | Pair LCRA (Akrotiri, 66.3 km)–LCLK: daily maximum step −0.57 °C from 2019-07, LCLK named as the station that changed; against ERA5 daily maximum +0.59 °C from 2019-07. The daily range of the pair steps −0.53 °C without telling which station changed |
+| KDXR Danbury | Gematigd, inland control | Pair KHPN (Westchester, 39.2 km)–KDXR: daily maximum step −1.03 °C from 2021-05, KDXR named as the station that changed. Against ERA5 the daily maximum steps +1.50 °C from 2021-05 and the daily minimum +1.36 °C from 2021-06, together and the same way (typical of a new sensor). The clearest break in the set |
+
+The partner stations LIRA, LCRA and KHPN stay in: the test names the other station as the one that changed. Earlier
+searches (2 December 2026) found no published station history confirming a change at LIRF or LCLK; the decision rests
+on the neighbour comparison, as rule 2 allows. Consequences: Mediterraan and Droog lose one fit station each, Gematigd
+one inland control. LIRF and LCLK are step-1 stations: the official step-1 result stays that of the frozen
+`toets_stap1.py` (section 5); the recomputation of step 1 in `03_toets.py` part A runs without these two stations.
+
+The dropped stations are listed in `thalassa_config.json` (`uitgesloten_homogeniteit`, with the reason per station).
+`thalassa/werk.py` leaves them out of every analysis step (03–06, 11) and prints that it does so;
+`10_homogeniteit.py` keeps checking all 118 stations. The report must name the three dropped stations and the reason.
+
+**CHECK stations: all 35 stay in (rule 3)**
+
+No station history confirmed a move, a new screen or a new sensor in the month of a step.
+
+*NOAA HOMR check (5 December 2026)* of the eight US CHECK stations, via the HOMR web services
+(`https://www.ncei.noaa.gov/access/homr/services/station/<ncdcStnId>`), all entries 2017–2023:
+
+| Station (HOMR ncdcStnId) | Step found | What HOMR records |
+|---|---|---|
+| KEYW Key West (10002101) | daily max −0.57 °C from 2020-10, min −0.54 °C from 2020-11, together | No relocation since 0.25 mi NW on 2010-01-20; equipment lines (ASOS hygrothermometer, sonic anemometer, AWPAG gauge) begin 2018-07-30, two years before the step |
+| PHBK Barking Sands (20023714; 30106282 is the old upper-air record, 1942–1975) | daily max +1.16 °C and min +0.92 °C from 2018-07, together; range −0.62 °C from 2021-11 | Only 2021-11-22 (sonic anemometer) and 2021-12-30 (ASOS bulk update of coordinates); no temperature sensor entry, nothing 2016–2020 |
+| KGLS Galveston Scholes (20024352) | daily max +0.74 °C and min +0.87 °C from 2019-07, together | No location, equipment or remark entry 2017–2023 (only a backup-station update 2022-03-26). The station was closed on 2024-02-15, after the study period |
+| KMLB Melbourne (30015673; 30001891 is the NEXRAD site) | daily max −0.81 °C and min −0.89 °C from 2020-05, together | Only 2023-06-15 configuration entries; the NEXRAD record has a precision update of coordinates and height for the whole period of record (2021-05-14), a paper correction, not a move |
+| KLAX Los Angeles (20001642; 30105696 is the old upper-air record, 1926–1979) | daily max −0.94 °C from 2020-07, min −0.63 °C from 2020-05, together | Equipment lines (ASOS hygrothermometer 4 ft at 090°, AWPAG, sonic anemometer) begin 2022-03-12, after the step |
+| KLVJ Houston Clover Field (30000786) | daily max +0.56 °C from 2020-05 | Only the ASOS bulk update entered 2021-12-30 |
+| KUIL Quillayute (20027854) | daily max +0.77 °C from 2019-06 | Nothing 2017–2020; equipment lines begin 2021-12-19 (precipitation system replaced, AWPAG) |
+| PACV Cordova (20021988) | daily min +0.79 °C from 2020-08 | Equipment lines (ASOS hygrothermometer, AHTB, sonic anemometer) begin 2019-05-30, more than a year before the step; last relocation 1999-12-13 |
+
+Caveats on this check: HOMR does not record every sensor exchange, and the begin dates of equipment lines are often
+administrative start dates rather than a physical replacement; no entry is therefore no proof that nothing changed.
+Rule 2 asks for a confirmed change, and there is none. A step dated "from YYYY-05" (north) or the first month of a
+season lies between two seasons: the change can have happened at any time in the winter before, so such a date cannot
+be matched to one month of station history.
+
+*Stations outside the USA:* most CHECK stations outside the USA have no neighbour within 75 km and no public station
+history at the level of single months; nothing could be confirmed, so they stay in.
+
+**Observations for the report (no decision rests on them)**
+
+- Seven stations show daily maximum and minimum stepping together and the same way against ERA5 (KEYW, PHBK, PTYA,
+  KGLS, KMLB, KLAX, and the dropped KDXR), the pattern of a new sensor. For six of them no neighbour or station history
+  could confirm it.
+- About half of the steps in station − ERA5 fall between the 2019 and 2020 seasons. Part of this is expected: SNHT is
+  most sensitive in the middle of a series and 2020 is the middle season, while the 6-month edge rule excludes the
+  first and last season's interior. Common causes are also possible: in spring 2020 most of the aircraft observations
+  assimilated by ERA5 fell away (COVID-19) and airports had almost no traffic; and the coastal error itself varies from
+  year to year with the weather (wind direction, sea breeze), which a break test on station − ERA5 can mistake for a
+  break. This is why a step against ERA5 alone never drops a station (rule 1).
+- Pairs within 75 km: 12, of which 4 with a step (LIRF–LIRA, LCRA–LCLK, KHPN–KDXR, KGLS–KLVJ). In KGLS–KLVJ (daily
+  minimum +0.93 °C from 2021-09) the test could not tell which station changed; both stay in.
+
+Stations dropped: **LIRF, LCLK, KDXR** (decided 5 December 2026). 115 stations remain for steps 3–6.
 
 ## 6c. Heat-stress indices at the coast (exploratory, version 1.6, 3 December 2026, before step 3)
 
@@ -166,9 +233,9 @@ globe and MRT; the error in the ERA5 radiation itself is not measured. Measures,
 | `10_homogeniteit.py` | 43ce1ce89b4e7d1f (version 1.6.1; quality check, flags only) |
 | `11_indices.py` | c9f8e7089d66d77d (version 1.7; exploratory, section 6c) |
 | `suite/thermal_env.py` | 6bb9343bcc7d866e (version 1.7, unchanged copy, commit 4c03733) |
-| `tests/test_indices.py` | 2badaa07d0dfba89 (version 1.6, new) |
-| `thalassa_config.json` | 71b802760f56f96e (version 1.3) |
-| `tests/test_thalassa.py` | ae86c4a287a6e3d8 (version 1.3) |
+| `tests/test_indices.py` | d2beb98051944fad (version 1.8; empty exclusion list for the fake world) |
+| `thalassa_config.json` | b3adccbcb22b802f (version 1.8; list of stations dropped for homogeneity) |
+| `tests/test_thalassa.py` | f7fe3f037c5d54e1 (version 1.8; empty exclusion list for the fake world) |
 | `thalassa/__init__.py` | e3b0c44298fc1c14 |
 | `thalassa/config.py` | 026de5d175b979e2 (version 1.4) |
 | `thalassa/geo.py` | d232c3d4d6b4325d (version 1.4) |
@@ -178,7 +245,8 @@ globe and MRT; the error in the ERA5 radiation itself is not measured. Measures,
 | `thalassa/noaa.py` | 03df0b6cbb8a355b |
 | `thalassa/rapport.py` | f727ddf10ee4a662 (version 1.4) |
 | `thalassa/seizoen.py` | ccd95cc550d15de9 (version 1.3, new) |
-| `thalassa/werk.py` | 4cae793dda19fd3e |
+| `tests/test_uitsluiten.py` | 649d54897b718c4f (version 1.8, new) |
+| `thalassa/werk.py` | cf201bcac3543d23 (version 1.8; leaves the dropped stations out) |
 | `docs/bevroren_stap1/era5_ophalen.py` | 65c2add1449f7b10 |
 | `docs/bevroren_stap1/export_ruw.py` | db3d1fc69b9a144b |
 | `docs/bevroren_stap1/toets_stap1.py` | a1eff6a9085b5463 |
@@ -200,3 +268,8 @@ as KNMI's daily maximum is over 0–24 UT; `03_toets.py` states that its step-1 
 report text and maps clarified (seven candidates, absolute TXx error, larger type in the Dutch report, map legend beside
 the map). The table above had not been updated in versions 1.0.1–1.3 for seven files; it now lists the current
 checksums of all frozen files.
+
+Note (version 1.8, 5 December 2026, before step 3): the homogeneity decision of section 6b is recorded. Three stations
+(LIRF, LCLK, KDXR) are listed in `thalassa_config.json` under `uitgesloten_homogeniteit`; `thalassa/werk.py` leaves
+them out of the analysis steps. No rule, measure, candidate or threshold changed. The station list itself
+(`selectie/thalassa_stations.csv`, 118 stations, section 3) is unchanged; its checksum is filled in in section 3 once computed on the author's machine.
