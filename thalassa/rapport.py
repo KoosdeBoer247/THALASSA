@@ -692,14 +692,12 @@ def bevindingen(b: Bron, taal):
         kust = w[w.type.isin(["kust", "eiland"])]
         nacht = kust[(kust.nacht_mae_nieuw - kust.nacht_mae_ruw) > 1.0]
         if len(nacht):
-            uit.append((f"Met de gekozen vorm wordt de nachtfout meer dan 1 °C groter bij: {lijst(nacht)}, hoewel de "
-                        "nachtcorrectie aan de kust uit staat. De regel gebruikt de kustdefinitie van de suite (aandeel land "
-                        "in de cel), niet die van THALASSA (afstand tot zee); voor deze stations blijft de nachtcorrectie dus "
-                        "aan. Dit moet worden opgelost vóór de factoren in Thermopoulos komen." if nl else
-                        f"With the chosen form the night error grows by more than 1 °C at: {lijst(nacht)}, although the night "
-                        "correction at the coast is off. The rule uses the suite's coast definition (land share of the cell), "
-                        "not THALASSA's (distance to sea); for these stations the night correction therefore stays on. This "
-                        "must be solved before the factors go into Thermopoulos."))
+            uit.append((f"Met de gekozen vorm wordt de nachtfout meer dan 1 °C groter bij: {lijst(nacht)}. De nachtregel "
+                        "gebruikt sinds versie 1.9.1 de kustdefinitie van THALASSA (zee binnen 10 km), dus de oorzaak ligt "
+                        "hier niet in de kustdefinitie; dit verdient nader onderzoek." if nl else
+                        f"With the chosen form the night error grows by more than 1 °C at: {lijst(nacht)}. Since version "
+                        "1.9.1 the night rule uses THALASSA's coast definition (sea within 10 km), so the cause here is not "
+                        "the coast definition; this needs further study."))
     uit.append(("Brookings (KBOK), Monte Real (LPMR) en Geraldton (YGEL) gedragen zich als koude kust, maar vallen volgens de "
                 "vastgelegde regels onder Mediterraan; zie Beperkingen." if nl else
                 "Brookings (KBOK), Monte Real (LPMR) and Geraldton (YGEL) behave like cold coasts but fall under Mediterranean "
@@ -766,11 +764,12 @@ def gevolgen(b: Bron, taal):
          "zone zoals in het parameterbestand waar die is overgenomen; elders blijft de huidige suite." if nl else
          "HESTIA and PYROX (hindcast of an event): the level of the heat matters. Outside the Netherlands the form per zone "
          "follows the parameter file where it was adopted; elsewhere the current suite stays."),
-        ("Voor de inbouw moet de kustdefinitie van suite en THALASSA gelijk worden gemaakt (zie Bevindingen per station), "
-         "en moet de suite de zone van een plek kennen (Köppen-kaart en de vakken voor koude kusten, met controlesom)."
-         if nl else
-         "Before building it in, the coast definition of suite and THALASSA must be made the same (see Findings per "
-         "station), and the suite must know the zone of a place (Köppen map and cold-coast boxes, with checksum)."),
+        ("Voor de inbouw moet de suite voor de nachtregel dezelfde kustdefinitie gebruiken als THALASSA (zee binnen "
+         "10 km, naast het eigen kustkenmerk), en moet de suite de zone van een plek kennen (Köppen-kaart en de vakken "
+         "voor koude kusten, met controlesom)." if nl else
+         "Before building it in, the suite must use the same coast definition for the night rule as THALASSA (sea "
+         "within 10 km, besides its own coast flag), and the suite must know the zone of a place (Köppen map and "
+         "cold-coast boxes, with checksum)."),
         ("Waarschuwing nodig: op koude kusten is ERA5 vaak te warm, en op kleine eilanden in koude zeestromen gedraagt ERA5 "
          "zich als zee. Daar helpt geen kustcorrectie." if nl else
          "Warning needed: on cold coasts ERA5 is often too warm, and on small islands in cold currents ERA5 behaves like sea. "

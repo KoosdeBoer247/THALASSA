@@ -68,9 +68,9 @@ local solar time); afternoon (12–17 h) and night (0–5 h) MAE; spread = day-t
   not the value expected under B ((k − 1) × trend of the station's P95); B in the opposite case; otherwise undecided.
   GEV mapping fitted on 1951–1990, judged on 1991–2025 (MAE of TXx, 20-year return level, trend).
 
-## 5b. Decisions after the results (version 1.9, 5 December 2026)
+## 5b. Decisions after the results (versions 1.9 and 1.9.1, 5 December 2026)
 
-These three decisions were taken **after** steps 3–7 had produced their results. They are recorded as such; none of
+These decisions were taken **after** steps 3–7 had produced their results. They are recorded as such; none of
 them changes a rule, measure, candidate, threshold or zone assignment of section 5, and none changes a number in the
 results.
 
@@ -89,6 +89,15 @@ results.
 3. **Zone borders.** Brookings (KBOK), Monte Real (LPMR) and Geraldton (YGEL) behave like cold coasts but fall under
    Mediterraan by the fixed rules of section 3. They stay in Mediterraan; moving them after seeing the results would
    be a post-hoc change. The report names this as a limitation.
+4. **Coast for the night rule (version 1.9.1).** Candidates V1, V2 and V4–V6 and the step-1 proposals switch the
+   correction off at night "at the coast". Up to version 1.9 the code decided "coast" with the suite's own flag (land
+   share of the 0.25° cell below the inland threshold), not with THALASSA's definition of section 3 (sea within
+   10 km). Stations within 10 km of the sea in a mostly-land cell therefore kept the night correction, plus the fitted
+   offset, and their night error grew (found in the per-station results of 5 December). This was an implementation
+   error, not a choice: the night rule now uses THALASSA's coast (station type kust or eiland, or sea within 10 km) as
+   well as the suite's flag (`model.kust_thalassa`). The current suite (V0), the measures, candidates, grids and
+   thresholds are unchanged. Steps 3 and 5 must be run again; their earlier results for the candidates with the
+   night rule are void. The suite will need the same coast definition when the factors are built in.
 
 ## 6. Not part of this plan
 
@@ -260,15 +269,15 @@ globe and MRT; the error in the ERA5 radiation itself is not measured. Measures,
 | `suite/thermal_env.py` | 6bb9343bcc7d866e (version 1.7, unchanged copy, commit 4c03733) |
 | `tests/test_indices.py` | d2beb98051944fad (version 1.8; empty exclusion list for the fake world) |
 | `thalassa_config.json` | b3adccbcb22b802f (version 1.8; list of stations dropped for homogeneity) |
-| `tests/test_thalassa.py` | f7fe3f037c5d54e1 (version 1.8; empty exclusion list for the fake world) |
+| `tests/test_thalassa.py` | 405665bdb1b15579 (version 1.9.1; check of the night rule at coast stations) |
 | `thalassa/__init__.py` | e3b0c44298fc1c14 |
 | `thalassa/config.py` | 026de5d175b979e2 (version 1.4) |
 | `thalassa/geo.py` | d232c3d4d6b4325d (version 1.4) |
 | `thalassa/kaarten.py` | 46db67c099e38fe4 (version 1.9; Köppen map with the stations) |
 | `thalassa/maten.py` | d1b0e08d50105a90 (version 1.3) |
-| `thalassa/model.py` | c5e610cc914d25ff |
+| `thalassa/model.py` | ced14a0a550640e7 (version 1.9.1; night rule uses THALASSA's coast, section 5b point 4) |
 | `thalassa/noaa.py` | 03df0b6cbb8a355b |
-| `thalassa/rapport.py` | 02a68976eb09e571 (version 1.9; findings per station, appendices A–D) |
+| `thalassa/rapport.py` | 764e5309bde0f60a (version 1.9.1; findings per station, appendices A–D) |
 | `thalassa/seizoen.py` | ccd95cc550d15de9 (version 1.3, new) |
 | `tests/test_uitsluiten.py` | 649d54897b718c4f (version 1.8, new) |
 | `thalassa/werk.py` | cf201bcac3543d23 (version 1.8; leaves the dropped stations out) |
@@ -317,3 +326,6 @@ for the report's appendix); the fitting itself is unchanged. `07_knmi.py` marks 
 homogenised series; its numbers are unchanged. The report gains a section on findings per station and appendices with
 all stations (without, with the current and with the chosen correction), the lake stations, the dropped stations and
 the Köppen map with the stations.
+
+Note (version 1.9.1, 5 December 2026): the night rule is corrected as described in section 5b point 4. Steps 3, 5
+and 8 are run again; steps 1, 2, 4, 6, 7, 10 and 11 do not use the night rule and keep their results.

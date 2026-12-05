@@ -12,7 +12,9 @@ klimaatzone"):
   f_modus  'nl' (Dutch regression, suite) | 'uit' | number: the Dutch
            regression plus this offset in C (fitted per zone)
   c        island coefficient per 100 W/m2 (suite: 0.6785)
-  nacht    'suite' | 'kust_uit' (D1: no correction at night at the coast)
+  nacht    'suite' | 'kust_uit' (D1: no correction at night at the coast;
+           'coast' as THALASSA defines it: sea within 10 km, station type
+           kust or eiland, or the suite's own coast flag; version 1.9.1)
   drempel  'suite' (20-24 C ramp) | 'klimaat' (E1: 60th-80th percentile of
            the station's own daily land maximum) | 'hard' (24 C switch, the
            version before 27 November 2026)
@@ -103,6 +105,20 @@ def t_land(ek, st: Station, cellen: str):
     return pd.concat(r, axis=1).mean(axis=1)
 
 
+def kust_thalassa(st: Station, g: dict) -> bool:
+    """Coast for the night rule (version 1.9.1): THALASSA's own definition (sea within
+    10 km; station type kust or eiland) or the suite's coast flag (land share of the
+    cell). Before 1.9.1 only the suite's flag was used, so stations within 10 km of the
+    sea in a mostly-land cell still got the night correction under 'kust_uit'."""
+    typ = str(st.info.get("type", ""))
+    d = st.info.get("dist_zee_km")
+    try:
+        dicht = d is not None and np.isfinite(float(d)) and float(d) <= 10.0
+    except (TypeError, ValueError):
+        dicht = False
+    return bool(g["kust"]) or typ in ("kust", "eiland") or dicht
+
+
 def correctie(ek, st: Station, k: Keuze = Keuze(), meren_obj=None, delen=False):
     """Hourly correction (C) for station st with design choice k. With
     delen=True also returns a DataFrame with landterm, eilandterm, T_land,
@@ -155,7 +171,7 @@ def correctie(ek, st: Station, k: Keuze = Keuze(), meren_obj=None, delen=False):
     land = gd * w * (TL.to_numpy() + f - T_cel.to_numpy())
     eilt = gd * c * G
     corr = land + eilt
-    if k.nacht == "kust_uit" and kust:
+    if k.nacht == "kust_uit" and kust_thalassa(st, g):
         corr = np.where(dag, corr, 0.0)
         land = np.where(dag, land, 0.0)
         eilt = np.where(dag, eilt, 0.0)

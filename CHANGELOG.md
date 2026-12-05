@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.9.1 – 5 December 2026
+- `thalassa/model.py`: the night rule (`nacht="kust_uit"`, candidates V1, V2, V4–V6 and the step-1 proposals) now
+  switches the correction off at night at every THALASSA coast station (type kust or eiland, sea within 10 km), not
+  only where the suite's own coast flag says coast. Before, stations near the sea in a mostly-land cell kept the night
+  correction plus the fitted offset, and their night error grew. Recorded in `ANALYSIS_PLAN.md` section 5b point 4.
+  The current suite (V0) is unchanged.
+- `tests/test_thalassa.py`: checks that no coast station gets a night correction under the night rule.
+- `thalassa/rapport.py`: texts on the coast definition follow the fix.
+- Run again: `03_toets.py`, `05_fit.py`, `08_rapport.py` (and `07_knmi.py` if not yet run in 1.9).
+
 ## 1.9 – 5 December 2026
 - Three decisions taken after the results, recorded as such in `ANALYSIS_PLAN.md` section 5b: (1) the suite changes
   per zone only when the chosen form beats the current suite on the test stations; (2) KNMI stations need at least 15

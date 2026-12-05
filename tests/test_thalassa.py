@@ -196,6 +196,20 @@ def main():
     print(f"\nCHECK core vs suite corrigeer_dataframe: max difference {verschil:.4f} C")
     if verschil > 0.02:
         fouten.append(f"core differs from the suite by {verschil:.3f} C")
+    # 2. night rule (version 1.9.1): under nacht='kust_uit' every THALASSA coast station (sea within
+    #    10 km) gets no correction at night, also where the suite's own coast flag says inland
+    nacht_fout = []
+    for _, rr in st[st.type.isin(["kust", "eiland"])].iterrows():
+        sx = model.laad_station(werk / "stations", rr)
+        if sx is None:
+            continue
+        cz = model.correctie(ek, sx, model.Keuze(nacht="kust_uit", f_modus=1.0))
+        nacht = sx.x.ghi.fillna(0).to_numpy() <= ek.S["day_ghi_Wm2"]
+        if np.nanmax(np.abs(cz.to_numpy()[nacht]), initial=0.0) > 1e-9:
+            nacht_fout.append(f"{sx.icao} (suite coast flag {model.geometrie(ek, sx)['kust']})")
+    print(f"CHECK night rule at THALASSA coast stations: {'OK' if not nacht_fout else ', '.join(nacht_fout)}")
+    if nacht_fout:
+        fouten.append("night correction left on at coast stations: " + ", ".join(nacht_fout))
     for s in ("03_toets.py", "04_diagnose.py", "05_fit.py", "06_meren.py", "07_knmi.py"):
         draai(s, *(["--stations", "235"] if s == "07_knmi.py" else []))
     sys.argv = ["08_rapport.py"]
