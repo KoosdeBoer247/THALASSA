@@ -35,7 +35,10 @@ Rules as in the script header and `thalassa_config.json`:
   (seed 2026) so that about half of each zone is test.
 
 The station list is frozen after step 1 by recording its checksum here:
-`selectie/thalassa_stations.csv` sha256: **(to be filled in after step 1)**.
+`selectie/thalassa_stations.csv` sha256: **006be87edda04e6c4f64c7cb07aa800aeb87b79feff86830e58816ef3a543215**
+(118 stations; computed on the author's machine on 5 December 2026, after step 2 and the homogeneity decision of
+section 6b, before step 3. The three stations dropped in section 6b stay in this file and are left out by
+`thalassa/werk.py`.)
 
 ## 4. Measures
 
@@ -272,4 +275,4 @@ checksums of all frozen files.
 Note (version 1.8, 5 December 2026, before step 3): the homogeneity decision of section 6b is recorded. Three stations
 (LIRF, LCLK, KDXR) are listed in `thalassa_config.json` under `uitgesloten_homogeniteit`; `thalassa/werk.py` leaves
 them out of the analysis steps. No rule, measure, candidate or threshold changed. The station list itself
-(`selectie/thalassa_stations.csv`, 118 stations, section 3) is unchanged; its checksum is filled in in section 3 once computed on the author's machine.
+(`selectie/thalassa_stations.csv`, 118 stations, section 3) is unchanged; its checksum is recorded in section 3 (5 December 2026).
