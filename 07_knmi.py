@@ -46,13 +46,16 @@ STATIONS = {235: "De Kooy", 310: "Vlissingen", 330: "Hoek van Holland", 225: "IJ
 KNMI_URL = "https://cdn.knmi.nl/knmi/map/page/klimatologie/gegevens/daggegevens/etmgeg_{stn}.zip"
 MAANDEN = [5, 6, 7, 8, 9]
 J0, J1, SPLIT = 1951, 2025, 1990
+# KNMI station coordinates (lat, lon), only used when the file header cannot be read.
+KNMI_COORD = {235: (52.928, 4.781), 310: (51.442, 3.596), 330: (51.992, 4.122), 225: (52.463, 4.555),
+              240: (52.318, 4.790), 260: (52.100, 5.180)}
 
 
 def lees_knmi(tekst: str):
     """(daily maximum Series in C, lat, lon) from a KNMI etmgeg file."""
     lat = lon = None
     for r in tekst.splitlines()[:80]:
-        m = re.match(r"^\s*#?\s*(\d{3}):\s+([\d.]+)\s+([\d.]+)\s+([-\d.]+)\s+(.*)$", r)
+        m = re.match(r"^\s*#?\s*(\d{3}):?\s+([\d.]+)\s+([\d.]+)\s+([-\d.]+)\s+(.*)$", r)
         if m:
             lon, lat = float(m.group(2)), float(m.group(3))
             break
@@ -65,6 +68,18 @@ def lees_knmi(tekst: str):
     t = pd.to_datetime(df.YYYYMMDD.astype(int).astype(str), format="%Y%m%d")
     tx = pd.to_numeric(df.TX, errors="coerce").to_numpy() / 10.0
     return pd.Series(tx, index=t).dropna(), lat, lon
+
+
+def plaats(stn: int, lat, lon):
+    """Coordinates from the KNMI file header; if the header could not be read,
+    the KNMI station coordinates below (stated loudly). Never None."""
+    if lat is not None and lon is not None:
+        return lat, lon
+    if stn in KNMI_COORD:
+        lat, lon = KNMI_COORD[stn]
+        print(f"   {stn}: coordinates not found in the KNMI file header; using {lat}, {lon}")
+        return lat, lon
+    raise ValueError(f"No coordinates for KNMI station {stn}")
 
 
 def knmi_bestand(werk: Path, stn: int) -> str:
@@ -135,6 +150,7 @@ def main():
     for stn in a.stations:
         try:
             obs, lat, lon = lees_knmi(knmi_bestand(werk, stn))
+            lat, lon = plaats(stn, lat, lon)
             era = era5_dagmax(ek, werk, stn, lat, lon)
         except ek.ArchiefFout as e:
             print(f"Stopped at the Open-Meteo limit ({e}); run again tomorrow.")

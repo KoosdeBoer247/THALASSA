@@ -230,7 +230,7 @@ globe and MRT; the error in the ERA5 radiation itself is not measured. Measures,
 | `04_diagnose.py` | 7c6e7dfd4222602c (version 1.4) |
 | `05_fit.py` | 75c4437f4ff66264 |
 | `06_meren.py` | c920bfda4ddde461 |
-| `07_knmi.py` | d55b9a007782b005 (version 1.4) |
+| `07_knmi.py` | 7594e0145c7bc62b (version 1.8.1; reads the current KNMI file header) |
 | `08_rapport.py` | 80f635e265cd1020 |
 | `09_oude_data_omzetten.py` | e7e7bd6146f70ce0 |
 | `10_homogeniteit.py` | 43ce1ce89b4e7d1f (version 1.6.1; quality check, flags only) |
@@ -276,3 +276,8 @@ Note (version 1.8, 5 December 2026, before step 3): the homogeneity decision of 
 (LIRF, LCLK, KDXR) are listed in `thalassa_config.json` under `uitgesloten_homogeniteit`; `thalassa/werk.py` leaves
 them out of the analysis steps. No rule, measure, candidate or threshold changed. The station list itself
 (`selectie/thalassa_stations.csv`, 118 stations, section 3) is unchanged; its checksum is recorded in section 3 (5 December 2026).
+
+Note (version 1.8.1, 5 December 2026, before step 7 had produced any result): `07_knmi.py` did not read the station
+coordinates from the current KNMI file header (the colon after the station number is no longer there), so the ERA5
+request went out without coordinates and was refused. The header pattern now accepts both forms; if a header still
+cannot be read, the KNMI coordinates of the six stations are used and printed. No measure or decision changed.

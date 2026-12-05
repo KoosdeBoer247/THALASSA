@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.8.1 – 5 December 2026
+- `07_knmi.py`: reads the station coordinates from the current KNMI file header (`# 235   4.781  52.928 ...`, without
+  the colon of older files). Before, the coordinates stayed empty, Open-Meteo refused the request ("Cannot initialize
+  Float from invalid String value None") and the script wrongly reported the daily limit. Fallback: the KNMI
+  coordinates of the six stations, printed when used.
+
 ## 1.8 – 5 December 2026
 - Homogeneity decision recorded in `ANALYSIS_PLAN.md` section 6b, on the final run of `10_homogeniteit.py` (all 118
   stations with ERA5): LIRF, LCLK and KDXR dropped (SUSPECT, a step at the station shown by a neighbour); all 35 CHECK
