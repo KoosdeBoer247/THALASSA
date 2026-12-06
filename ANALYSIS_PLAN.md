@@ -336,7 +336,7 @@ globe and MRT; the error in the ERA5 radiation itself is not measured. Measures,
 | `thalassa/maten.py` | d1b0e08d50105a90 (version 1.3) |
 | `thalassa/model.py` | 970ed4c1915b8846 (version 1.13; nacht='overal_uit') |
 | `thalassa/noaa.py` | 03df0b6cbb8a355b |
-| `thalassa/rapport.py` | 49c96ba36624608d (version 1.13; night-term section, fixes) |
+| `thalassa/rapport.py` | 7dced76a4d0e713b (version 1.14; clearer table headers) |
 | `thalassa/seizoen.py` | ccd95cc550d15de9 (version 1.3, new) |
 | `tests/test_uitsluiten.py` | 649d54897b718c4f (version 1.8, new) |
 | `thalassa/werk.py` | cf201bcac3543d23 (version 1.8; leaves the dropped stations out) |
@@ -410,3 +410,9 @@ adoption unchanged; inland and lake sites in Tropen and Subtropen get no correct
 report: a stray "not yet available" line under the findings per station, an outdated sentence under the
 consequences, and a warning when `knmi_per_station.csv` is older than version 1.9. Steps 5 and 8 are run again
 (and 7 if its result file is older than 1.9).
+
+Note (version 1.14, 6 December 2026): report layout only. Tables with errors without, with the current and with the
+chosen correction get a two-level header (measure above, variant below: "zonder / huidige suite / gekozen vorm"), with
+the measures explained in the caption; the form table is split into a result table and an adoption table; Appendix B
+also shows the night error; the column "off at night" shows "at the coast" or "everywhere". No calculation changed;
+only `08_rapport.py` needs to be run again.

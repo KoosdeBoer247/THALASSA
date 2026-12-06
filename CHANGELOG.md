@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.14 – 6 December 2026
+- Report: clearer column names (author's remark that the three TXx columns were unclear). Tables with errors without,
+  with the current and with the chosen correction get a two-level header: the measure on top ("Error warmest day
+  (TXx)", "Error daily maximum (MAE)", "Error at night (MAE)"), the variant below ("without", "current suite",
+  "chosen form"); captions explain each measure. Applies to the table per zone, the form table (now split into
+  "result on the test stations" and "adoption rule and what goes into the suite"), Appendix A and Appendix B (which
+  now also shows the night error). Table 5 says "without" instead of "raw". The night column of the factor table
+  shows "at the coast" or "everywhere" (it showed "no" for `overal_uit`). Fixed column widths. No calculation changed.
+- Run again: `08_rapport.py`.
+
 ## 1.13 – 6 December 2026
 - Night term only in the temperate zone (author's decision after the 1.12 results; `ANALYSIS_PLAN.md` section 5b
   point 8): the Dutch night term of f_land corrects the ECMWF warm bias in stable night boundary layers and harms at

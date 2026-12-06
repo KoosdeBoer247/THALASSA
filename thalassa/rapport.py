@@ -156,11 +156,24 @@ def maak(werk: Path, taal: str, uit: Path):
     def punt(t):
         d.add_paragraph(t, style="List Bullet")
 
-    def tabel(kop_, rijen, breedtes=None):
-        t = d.add_table(rows=1, cols=len(kop_))
+    def tabel(kop_, rijen, breedtes=None, groepen=None):
+        """groepen: optional list of (label, number of columns) for an extra header row above kop_,
+        with merged cells, so that e.g. three columns 'zonder / suite / gekozen' sit under one label."""
+        n0 = 2 if groepen else 1
+        t = d.add_table(rows=n0, cols=len(kop_))
         t.style = "Light Grid Accent 1"
+        if groepen:
+            i = 0
+            for label, span in groepen:
+                c = t.rows[0].cells[i]
+                if span > 1:
+                    c = c.merge(t.rows[0].cells[i + span - 1])
+                c.text = ""
+                c.paragraphs[0].add_run(str(label)).bold = True
+                c.paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
+                i += span
         for i, k in enumerate(kop_):
-            c = t.rows[0].cells[i]
+            c = t.rows[n0 - 1].cells[i]
             c.text = ""
             c.paragraphs[0].add_run(str(k)).bold = True
         for r in rijen:
@@ -173,7 +186,12 @@ def maak(werk: Path, taal: str, uit: Path):
                     for run in par.runs:
                         run.font.size = Pt(12 if groot else 10.5)
         if breedtes:
-            for row in t.rows:
+            t.autofit = False
+            grid = t._tbl.tblGrid
+            for i, gc in enumerate(grid.findall(qn("w:gridCol"))):
+                if i < len(breedtes):
+                    gc.set(qn("w:w"), str(int(Cm(breedtes[i]).twips)))
+            for row in t.rows[n0 - 1:]:
                 for i, w in enumerate(breedtes):
                     row.cells[i].width = Cm(w)
         d.add_paragraph()
@@ -427,10 +445,19 @@ def maak(werk: Path, taal: str, uit: Path):
             n = b.basis[b.basis.zone == zone].icao.nunique()
             rijen.append([z(zone, taal), n, f2(r0.txx), f2(r1.txx), g2(r0.dagmax_mae), g2(r1.dagmax_mae),
                           g2(r0.nacht_mae), g2(r1.nacht_mae), g2(r0.spreiding)])
-        tabel([L("Zone", "Zone"), "n", L("TXx ruw", "TXx raw"), "TXx suite", L("MAE ruw", "MAE raw"), "MAE suite",
-               L("Nacht ruw", "Night raw"), L("Nacht suite", "Night suite"), L("Spreiding", "Spread")], rijen)
-        p(L("Gemiddelden per zone in °C; spreiding: ERA5 ongecorrigeerd gedeeld door meting (1 = gelijk).",
-            "Means per zone in °C; spread: uncorrected ERA5 divided by observation (1 = equal)."), cursief=True)
+        tabel([L("Zone", "Zone"), "n", L("zonder", "without"), L("huidige suite", "current suite"), L("zonder", "without"), L("huidige suite", "current suite"), L("zonder", "without"), L("huidige suite", "current suite"), L("zonder", "without")], rijen,
+              groepen=[("", 2), (L("Fout warmste dag (TXx)", "Error warmest day (TXx)"), 2),
+                       (L("Fout dagmaximum (MAE)", "Error daily maximum (MAE)"), 2),
+                       (L("Fout ’s nachts (MAE)", "Error at night (MAE)"), 2), (L("Spreiding", "Spread"), 1)],
+              breedtes=[2.7, 0.8] + [1.7] * 6 + [2.3])
+        p(L("Gemiddelden per zone in °C. ‘Zonder’ = ERA5 zonder correctie, ‘huidige suite’ = met de huidige "
+            "kustcorrectie. Fout warmste dag (TXx): hoogste dagmaximum van ERA5 min het hoogste gemeten dagmaximum, per "
+            "seizoen, gemiddeld over vijf seizoenen (negatief = ERA5 te koel). MAE: gemiddelde absolute fout. Spreiding: "
+            "dag-op-dagspreiding van ERA5 zonder correctie gedeeld door die van de meting (1 = gelijk).",
+            "Means per zone in °C. 'Without' = ERA5 without correction, 'current suite' = with the current coastal "
+            "correction. Error warmest day (TXx): highest daily maximum of ERA5 minus the highest observed daily maximum, "
+            "per season, averaged over five seasons (negative = ERA5 too cool). MAE: mean absolute error. Spread: "
+            "day-to-day spread of uncorrected ERA5 divided by that of the observation (1 = equal)."), cursief=True)
     else:
         p(T["nog_niet"][taal], cursief=True)
 
@@ -454,7 +481,7 @@ def maak(werk: Path, taal: str, uit: Path):
         g = b.diag.groupby("zone").mean(numeric_only=True)
         rijen = [[z(i, taal), g2(r.spreiding_ruw), g2(r.spreiding_suite), f2(r.middag_fout_Tcel), f2(r.middag_fout_Tland),
                   f2(r.middag_landterm), f2(r.middag_eilandterm), f2(r.nacht_landterm)] for i, r in g.iterrows()]
-        tabel([L("Zone", "Zone"), L("Spreiding ruw", "Spread raw"), L("Spreiding suite", "Spread suite"),
+        tabel([L("Zone", "Zone"), L("Spreiding zonder", "Spread without"), L("Spreiding huidige suite", "Spread current suite"),
                L("Middag fout T_cel", "Afternoon error T_cel"), L("Middag fout T_land", "Afternoon error T_land"),
                L("Landterm", "Land term"), L("Eilandterm", "Island term"), L("Nacht landterm", "Night land term")], rijen)
         p(L("Gemiddelden in °C, lokale zonnetijd. Een grote fout van T_land wijst op landcellen in een ander klimaat of op "
@@ -506,21 +533,30 @@ def maak(werk: Path, taal: str, uit: Path):
 
     kop(L("De vorm van de correctie per zone", "The form of the correction per zone"), 2)
     if b.factoren is not None:
-        rijen = []
+        ja, nee = L("ja", "yes"), L("nee", "no")
+        rij_a, rij_b = [], []
         for zone, u in b.factoren["zones"].items():
             tg, ts, t0 = u.get("toets_gekozen", {}), u.get("toets_suite", {}), u.get("toets_ongecorrigeerd", {})
-            ja, nee = L("ja", "yes"), L("nee", "no")
             over = u.get("overnemen", u.get("beter_dan_suite"))
-            rijen.append([z(zone, taal), u["variant"], vorm_tekst(u, taal), u["n_fit"], u["n_toets"], f2(t0.get("txx")),
-                          f2(tg.get("txx")), g2(t0.get("dagmax_mae")), g2(ts.get("dagmax_mae")), g2(tg.get("dagmax_mae")),
-                          ja if u.get("beter_dan_suite") else nee,
+            rij_a.append([z(zone, taal), u["variant"], u["n_fit"], u["n_toets"], f2(t0.get("txx")), f2(tg.get("txx")),
+                          g2(t0.get("dagmax_mae")), g2(ts.get("dagmax_mae")), g2(tg.get("dagmax_mae"))])
+            rij_b.append([z(zone, taal), vorm_tekst(u, taal), ja if u.get("beter_dan_suite") else nee,
                           ja if u.get("niet_slechter_dan_ruw", tg.get("dagmax_mae", 9) <= t0.get("dagmax_mae", 0)) else nee,
                           {True: ja, False: nee, None: "–"}[u.get("controle_ok")], ja if over else nee,
-                          in_suite_tekst(u, taal)])
-        tabel([L("Zone", "Zone"), "", L("Vorm", "Form"), "fit", L("toets", "test"), L("TXx ruw", "TXx raw"),
-               L("TXx gekozen", "TXx chosen"), L("MAE ruw", "MAE raw"), "MAE suite", L("MAE gekozen", "MAE chosen"),
-               L("Beter dan suite", "Better than suite"), L("Niet slechter dan ruw", "Not worse than raw"),
-               L("Controle", "Controls"), L("Overgenomen", "Adopted"), L("In de suite", "In the suite")], rijen)
+                          L("de gekozen vorm", "the chosen form") if in_suite(u) == "gekozen" else in_suite_tekst(u, taal)])
+        p(L("Uitkomst op de toetsstations:", "Result on the test stations:"))
+        tabel([L("Zone", "Zone"), L("Vorm", "Form"), "fit", L("toets", "test"), L("zonder", "without"),
+               L("gekozen vorm", "chosen form"), L("zonder", "without"), L("huidige suite", "current suite"),
+               L("gekozen vorm", "chosen form")], rij_a,
+              groepen=[("", 2), (L("Stations", "Stations"), 2), (L("Fout warmste dag (TXx)", "Error warmest day (TXx)"), 2),
+                       (L("Fout dagmaximum (MAE)", "Error daily maximum (MAE)"), 3)],
+              breedtes=[2.6, 1.5, 1.0, 1.2, 1.7, 1.9, 1.7, 1.9, 1.9])
+        p(L("Overnameregel en wat in de suite komt:", "Adoption rule and what goes into the suite:"))
+        tabel([L("Zone", "Zone"), L("Gekozen vorm", "Chosen form"), L("beter dan suite", "better than suite"),
+               L("niet slechter dan zonder", "not worse than without"), L("controle", "controls"),
+               L("overgenomen", "adopted"), L("In de suite", "In the suite")], rij_b,
+              groepen=[("", 2), (L("Overnameregel", "Adoption rule"), 4), ("", 1)],
+              breedtes=[2.2, 3.6, 1.6, 1.8, 1.7, 2.2, 3.0])
         p(L("Alle getallen voor de toetsstations, die niet meetelden bij de keuze. 'Geen correctie' is gelijk aan ERA5 "
             "zonder correctie; daar zegt de vergelijking met de suite het meest.",
             "All numbers for the test stations, which played no part in the choice. 'No correction' equals uncorrected "
@@ -626,10 +662,12 @@ def maak(werk: Path, taal: str, uit: Path):
                 rijen.append([z(zone, taal), u["variant"], "–", "–", "–", "–", ja, ja if over else nee])
             else:
                 fm = k.get("f_modus")
-                rijen.append([z(zone, taal), u["variant"], ja if k.get("nacht") == "kust_uit" else nee,
+                rijen.append([z(zone, taal), u["variant"],
+                              {"kust_uit": L("aan de kust", "at the coast"), "overal_uit": L("overal", "everywhere")}
+                              .get(k.get("nacht"), nee),
                               k.get("drempel"), "NL" if fm == "nl" else f2(fm, 1),
                               "suite" if k.get("c") is None else g2(k.get("c")), nee, ja if over else nee])
-        tabel([L("Zone", "Zone"), "", L("Nacht uit (kust)", "Night off (coast)"), L("Drempel", "Threshold"),
+        tabel([L("Zone", "Zone"), "", L("’s nachts uit", "Off at night"), L("Drempel", "Threshold"),
                L("f_land-verschuiving", "f_land offset"), L("Eiland c", "Island c"), L("Geen correctie", "No correction"),
                L("Overgenomen", "Adopted")], rijen)
         p(L("Niet overgenomen betekent: die zone krijgt de beste van de huidige suite en geen correctie op de "
@@ -1018,15 +1056,23 @@ def bijlagen(d, b: Bron, taal, werk: Path, kop, p, tabel, figuur, groot):
     w = _breed(b)
     kop(L("Bijlage A. Alle stations: zonder, met de huidige en met de gekozen correctie",
           "Appendix A. All stations: without, with the current and with the chosen correction"))
-    p(L("Fouten in °C (ERA5 − meting), over vijf seizoenen 2018–2022. Ruw = ERA5 zonder correctie; suite = huidige "
-        "kustcorrectie; nieuw = de gekozen vorm van de zone (ook waar die niet is overgenomen). Nacht = MAE over 0–5 uur "
-        "zonnetijd; boven ongeveer 50° breedte vallen daar in de zomer enkele uren met zon in, waarin de correctie ook "
-        "met de nachtregel aan mag staan (zie Werkwijze). Lettergrootte in deze bijlage kleiner om de tabel leesbaar op "
-        "één regel per station te houden.",
-        "Errors in °C (ERA5 − observation), over five seasons 2018–2022. Raw = uncorrected ERA5; suite = current coastal "
-        "correction; new = the chosen form of the zone (also where it was not adopted). Night = MAE over 0–5 h solar "
-        "time; above about 50° latitude this includes a few sunny hours in summer, in which the correction may be on "
-        "also under the night rule (see Methods)."))
+    p(L("Fouten in °C (ERA5 − meting), over vijf seizoenen 2018–2022. Elke maat staat er drie keer: ‘zonder’ = ERA5 "
+        "zonder correctie; ‘huidige suite’ = met de huidige kustcorrectie; ‘gekozen vorm’ = met de vorm die de fit voor "
+        "de zone koos (ook waar die niet is overgenomen; wat werkelijk in de suite komt, staat in de kop van elke zone). "
+        "Fout warmste dag (TXx): hoogste dagmaximum van ERA5 min het hoogste gemeten dagmaximum, per seizoen, gemiddeld "
+        "over vijf seizoenen; negatief = ERA5 te koel. Fout dagmaximum (MAE): gemiddelde absolute fout van het "
+        "dagmaximum over alle dagen. Fout ’s nachts (MAE): gemiddelde absolute fout over 0–5 uur zonnetijd; boven "
+        "ongeveer 50° breedte vallen daar in de zomer enkele uren met zon in (zie Werkwijze). Spreiding: dag-op-"
+        "dagspreiding van ERA5 zonder correctie gedeeld door die van de meting. Lettergrootte in deze bijlage kleiner om "
+        "de tabel leesbaar op één regel per station te houden.",
+        "Errors in °C (ERA5 − observation), over five seasons 2018–2022. Each measure appears three times: 'without' = "
+        "ERA5 without correction; 'current suite' = with the current coastal correction; 'chosen form' = with the form "
+        "the fit chose for the zone (also where it was not adopted; what actually goes into the suite is in the heading "
+        "of each zone). Error warmest day (TXx): highest daily maximum of ERA5 minus the highest observed daily maximum, "
+        "per season, averaged over five seasons; negative = ERA5 too cool. Error daily maximum (MAE): mean absolute "
+        "error of the daily maximum over all days. Error at night (MAE): mean absolute error over 0–5 h solar time; above "
+        "about 50° latitude this includes a few sunny hours in summer (see Methods). Spread: day-to-day spread of "
+        "uncorrected ERA5 divided by that of the observation."))
     if w is None:
         p(T["nog_niet"][taal], cursief=True)
     else:
@@ -1043,10 +1089,12 @@ def bijlagen(d, b: Bron, taal, werk: Path, kop, p, tabel, figuur, groot):
                       g2(r.dagmax_mae_ruw), g2(r.dagmax_mae_suite), g2(r.get("dagmax_mae_nieuw")),
                       g2(r.nacht_mae_ruw), g2(r.nacht_mae_suite), g2(r.get("nacht_mae_nieuw")), g2(r.spreiding_ruw)]
                      for _, r in sel.iterrows()]
-            t = tabel(["ICAO", L("Naam", "Name"), "Type", L("Rol", "Role"), L("TXx ruw", "TXx raw"), "TXx suite",
-                       L("TXx nieuw", "TXx new"), L("MAE ruw", "MAE raw"), "MAE suite", L("MAE nieuw", "MAE new"),
-                       L("Nacht ruw", "Night raw"), L("Nacht suite", "Night suite"), L("Nacht nieuw", "Night new"),
-                       L("Spreiding", "Spread")], rijen)
+            t = tabel(["ICAO", L("Naam", "Name"), "Type", L("Rol", "Role"), L("zonder", "without"), L("huidige suite", "current suite"), L("gekozen vorm", "chosen form"), L("zonder", "without"), L("huidige suite", "current suite"), L("gekozen vorm", "chosen form"), L("zonder", "without"), L("huidige suite", "current suite"), L("gekozen vorm", "chosen form"),
+                       L("zonder", "without")], rijen,
+                      groepen=[("", 4), (L("Fout warmste dag (TXx)", "Error warmest day (TXx)"), 3),
+                               (L("Fout dagmaximum (MAE)", "Error daily maximum (MAE)"), 3),
+                               (L("Fout ’s nachts (MAE)", "Error at night (MAE)"), 3), (L("Spreiding", "Spread"), 1)],
+                      breedtes=[1.4, 3.6, 1.9, 1.4] + [1.65] * 9 + [1.9])
             for row in t.rows:
                 for c in row.cells:
                     for par in c.paragraphs:
@@ -1057,8 +1105,24 @@ def bijlagen(d, b: Bron, taal, werk: Path, kop, p, tabel, figuur, groot):
         m = b.meren.pivot_table(index="icao", columns="variant", values=["txx", "dagmax_mae", "nacht_mae"])
         var = list(dict.fromkeys(b.meren.variant))
         rijen = [[i, str(b.namen.get(i, ""))[:24].title()] + [f2(m.loc[i, ("txx", v)]) for v in var]
-                 + [g2(m.loc[i, ("dagmax_mae", v)]) for v in var] for i in m.index]
-        tabel(["ICAO", L("Naam", "Name")] + [f"TXx {v}" for v in var] + [f"MAE {v}" for v in var], rijen)
+                 + [g2(m.loc[i, ("dagmax_mae", v)]) for v in var]
+                 + [g2(m.loc[i, ("nacht_mae", v)]) for v in var] for i in m.index]
+
+        def _kort(v):
+            v = str(v)
+            if "zonder meren" in v:
+                return L("suite, kaart zonder meren", "suite, map without lakes")
+            if "met meren" in v:
+                return L("suite, kaart met meren", "suite, map with lakes")
+            return L("zonder", "without")
+        kk = [_kort(v) for v in var]
+        tabel(["ICAO", L("Naam", "Name")] + kk * 3, rijen,
+              groepen=[("", 2), (L("Fout warmste dag (TXx)", "Error warmest day (TXx)"), len(var)),
+                       (L("Fout dagmaximum (MAE)", "Error daily maximum (MAE)"), len(var)),
+                       (L("Fout ’s nachts (MAE)", "Error at night (MAE)"), len(var))])
+        p(L("In °C. ‘Zonder’ = ERA5 zonder correctie; de twee suitevarianten verschillen alleen in de land-zeekaart.",
+            "In °C. 'Without' = ERA5 without correction; the two suite variants differ only in the land-sea map."),
+          cursief=True)
     else:
         p(T["nog_niet"][taal], cursief=True)
     kop(L("Bijlage C. Uitgesloten stations", "Appendix C. Dropped stations"))
