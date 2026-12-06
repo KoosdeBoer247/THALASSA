@@ -225,6 +225,26 @@ def main():
         if np.nanmax(np.abs(cz.to_numpy()[nacht]), initial=0.0) > 1e-9:
             nacht_fout.append(f"{sx.icao} (suite coast flag {model.geometrie(ek, sx)['kust']})")
     print(f"CHECK night rule at THALASSA coast stations: {'OK' if not nacht_fout else ', '.join(nacht_fout)}")
+    # 2b. version 1.13: 'overal_uit' gives no correction at night at every station (also inland and lakes), and at
+    #     coast stations it equals 'kust_uit' exactly (so fit and test results cannot change)
+    fout_b, gelijk = [], 0
+    for _, rr in st.iterrows():
+        sx = model.laad_station(werk / "stations", rr)
+        if sx is None:
+            continue
+        ko = model.correctie(ek, sx, model.Keuze(nacht="overal_uit", f_modus=1.0))
+        nacht = sx.x.ghi.fillna(0).to_numpy() <= ek.S["day_ghi_Wm2"]
+        if np.nanmax(np.abs(ko.to_numpy()[nacht]), initial=0.0) > 1e-9:
+            fout_b.append(f"{sx.icao} night correction left on")
+        if rr.type in ("kust", "eiland"):
+            kk = model.correctie(ek, sx, model.Keuze(nacht="kust_uit", f_modus=1.0))
+            if np.nanmax(np.abs(ko.to_numpy() - kk.to_numpy()), initial=0.0) > 1e-12:
+                fout_b.append(f"{sx.icao} overal_uit differs from kust_uit at a coast station")
+            else:
+                gelijk += 1
+    print(f"CHECK night off everywhere (1.13): {'OK' if not fout_b else ', '.join(fout_b)}; "
+          f"equal to kust_uit at {gelijk} coast stations")
+    fouten += fout_b
     if nacht_fout:
         fouten.append("night correction left on at coast stations: " + ", ".join(nacht_fout))
     for s in ("03_toets.py", "04_diagnose.py", "05_fit.py", "06_meren.py", "07_knmi.py"):

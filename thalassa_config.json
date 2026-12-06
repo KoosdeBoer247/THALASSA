@@ -125,5 +125,9 @@
     "LIRF": "SUSPECT: daily minimum step -1.03 C from 2019-08 against LIRA (Ciampino), LIRF named as the station that changed",
     "LCLK": "SUSPECT: daily maximum step against LCRA (Akrotiri) from 2019-07, LCLK named as the station that changed",
     "KDXR": "SUSPECT: daily maximum step against KHPN (Westchester) from 2021-05, KDXR named; daily max +1.50 C and min +1.36 C against ERA5 together"
-  }
+  },
+  "nachtterm_zones": [
+    "Gematigd"
+  ],
+  "_note_nachtterm_zones": "Version 1.13 (ANALYSIS_PLAN 5b point 8): only in these zones does the suite keep its night correction (the Dutch night term of f_land, a correction for the stable night boundary layer). Elsewhere every correction is off at night (nacht='overal_uit'). The Netherlands are unchanged."
 }

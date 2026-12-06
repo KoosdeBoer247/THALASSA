@@ -15,6 +15,9 @@ klimaatzone"):
   nacht    'suite' | 'kust_uit' (D1: no correction at night at the coast;
            'coast' as THALASSA defines it: sea within 10 km, station type
            kust or eiland, or the suite's own coast flag; version 1.9.1)
+           | 'overal_uit' (version 1.13: no correction at night anywhere,
+           coast, inland and lakes; used outside the zones in
+           nachtterm_zones, see ANALYSIS_PLAN 5b point 8)
   drempel  'suite' (20-24 C ramp) | 'klimaat' (E1: 60th-80th percentile of
            the station's own daily land maximum) | 'hard' (24 C switch, the
            version before 27 November 2026)
@@ -27,7 +30,7 @@ the Netherlands. Until version 1.9.2 the UTC hour was used everywhere.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field, asdict
+from dataclasses import dataclass, field, asdict, replace
 from pathlib import Path
 
 import numpy as np
@@ -177,7 +180,7 @@ def correctie(ek, st: Station, k: Keuze = Keuze(), meren_obj=None, delen=False):
     land = gd * w * (TL.to_numpy() + f - T_cel.to_numpy())
     eilt = gd * c * G
     corr = land + eilt
-    if k.nacht == "kust_uit" and kust_thalassa(st, g):
+    if k.nacht == "overal_uit" or (k.nacht == "kust_uit" and kust_thalassa(st, g)):
         corr = np.where(dag, corr, 0.0)
         land = np.where(dag, land, 0.0)
         eilt = np.where(dag, eilt, 0.0)

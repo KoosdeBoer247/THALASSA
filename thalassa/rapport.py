@@ -464,6 +464,46 @@ def maak(werk: Path, taal: str, uit: Path):
     else:
         p(T["nog_niet"][taal], cursief=True)
 
+    kop(L("De nachtterm buiten Nederland", "The night term outside the Netherlands"), 2)
+    nt = nachtterm_tabel(b)
+    if nt is None:
+        p(T["nog_niet"][taal], cursief=True)
+    else:
+        p(L("De uurcorrectie van de landreferentie (f_land) koelt ’s nachts vrijwel altijd ongeveer 1,5 tot 2,5 °C af: "
+            "het grootste deel is een vaste term, de afkoeling is het sterkst bij helder weer en windstilte en wordt "
+            "kleiner bij wind. Dat is het kenmerk van een bekende fout van het ECMWF-model, waarop ERA5 en ERA5-Land "
+            "berusten: in een stabiele nachtgrenslaag mengt het model te veel warmte naar de grond (Sandu e.a., 2013). "
+            "Boven open grasland, zoals bij KNMI-stations, is ERA5-Land op heldere, windstille nachten daardoor te warm; "
+            "de Nederlandse fit heeft die fout geleerd.",
+            "The hourly correction of the land reference (f_land) almost always cools by about 1.5 to 2.5 °C at night: "
+            "most of it is a fixed term, the cooling is strongest in clear, calm weather and smaller with wind. That is "
+            "the signature of a known error of the ECMWF model on which ERA5 and ERA5-Land rest: in a stable night "
+            "boundary layer the model mixes too much heat down to the ground (Sandu et al., 2013). Over open grassland, "
+            "as at KNMI stations, ERA5-Land is therefore too warm on clear, calm nights; the Dutch fit learned that "
+            "error."))
+        tabel([L("Breedte", "Latitude"), L("Stations met nachtcorrectie", "Stations with night correction"),
+               L("Waarvan slechter", "Of which worse"), L("Nachtfout zonder", "Night error without"),
+               L("Nachtfout suite", "Night error suite"), L("Verschil", "Difference")], nt)
+        p(L("Alle stations waar de huidige suite ’s nachts corrigeert (nachtfout met en zonder correctie verschilt "
+            "meer dan 0,02 °C); MAE ’s nachts in °C, 0–5 uur zonnetijd.",
+            "All stations where the current suite corrects at night (night error with and without correction differs by "
+            "more than 0.02 °C); night MAE in °C, 0–5 h solar time."), cursief=True)
+        p(L("Hoe dichter bij de evenaar, hoe meer de nachtterm schaadt; op Nederlandse breedtes is hij neutraal. In "
+            "vochtige tropische nachten, bij warm zeewater en op vliegvelden in warme steden ontstaat geen koude "
+            "grondlaag zoals boven een weiland, dus is er weinig van deze fout om te corrigeren, en komt de afkoeling "
+            "vrijwel geheel als fout bij. Dit is een verklaring die bij de getallen past, geen bewijs: het teken van de "
+            "nachtfout per station is niet gemeten. Gevolg: buiten de zone Gematigd krijgt elke correctie ’s nachts "
+            "geen correctie meer, ook in het binnenland en bij meren. Fit- en toetsuitslagen veranderen daardoor niet "
+            "(daar staat de nachtcorrectie aan de kust al uit); het dagmaximum evenmin. Bij de twee tropische meren "
+            "gaat het voordeel van de nachtcorrectie verloren.",
+            "The closer to the equator, the more the night term harms; at Dutch latitudes it is neutral. In humid "
+            "tropical nights, over warm sea water and at airports in warm cities no cold ground layer forms as over a "
+            "meadow, so there is little of this error to correct, and the cooling is added almost entirely as error. "
+            "This is an explanation that fits the numbers, not proof: the sign of the night error per station was not "
+            "measured. Consequence: outside the temperate zone every correction is off at night, also inland and at "
+            "lakes. Fit and test results do not change (the night correction at the coast is already off there); "
+            "neither does the daily maximum. At the two tropical lakes the benefit of the night correction is lost."))
+
     kop(L("De vorm van de correctie per zone", "The form of the correction per zone"), 2)
     if b.factoren is not None:
         rijen = []
@@ -501,8 +541,6 @@ def maak(werk: Path, taal: str, uit: Path):
     kop(L("Bevindingen per station", "Findings per station"), 2)
     for zin in bevindingen(b, taal):
         punt(zin)
-    else:
-        p(T["nog_niet"][taal], cursief=True)
 
     kop(L("Grote binnenmeren", "Large inland lakes"), 2)
     if b.meren is not None:
@@ -526,6 +564,13 @@ def maak(werk: Path, taal: str, uit: Path):
         p(T["nog_niet"][taal], cursief=True)
 
     kop(L("Lange reeksen: ERA5 tegen KNMI", "Long series: ERA5 against KNMI"), 2)
+    if b.knmi_alle is not None and "voldoende_data" not in b.knmi_alle.columns:
+        p(L("Let op: knmi_per_station.csv komt van een versie vóór 1.9 (zonder de kolommen voor aantal zomers en "
+            "homogenisatie). Draai 07_knmi.py opnieuw; tot dan zijn de kolommen ‘Zomers’ en ‘Gehomog.’ niet ingevuld en "
+            "is IJmuiden niet uitgesloten.",
+            "Note: knmi_per_station.csv comes from a version before 1.9 (without the columns for number of summers and "
+            "homogenisation). Run 07_knmi.py again; until then the columns 'Summers' and 'Homog.' are not filled in and "
+            "IJmuiden is not excluded."), cursief=True)
     if b.knmi is not None:
         ja, nee = L("ja", "yes"), L("nee", "no")
         tabel([L("Station", "Station"), L("Zomers", "Summers"), L("Gehomog.", "Homog."), L("Spreiding", "Spread"),
@@ -671,6 +716,24 @@ def maak(werk: Path, taal: str, uit: Path):
     return b.compleet
 
 
+def nachtterm_tabel(b: Bron):
+    """Night error with and without the suite's night correction, per latitude band (version 1.13)."""
+    if b.basis is None or b.stations is None:
+        return None
+    w = b.basis.pivot_table(index="icao", columns="variant", values="nacht_mae")
+    if not {"ongecorrigeerd", "suite nu"} <= set(w.columns):
+        return None
+    w = w.join(b.stations.set_index("icao")[["lat"]], how="inner")
+    w["d"] = w["suite nu"] - w["ongecorrigeerd"]
+    a = w[w.d.abs() > 0.02].copy()
+    a["band"] = pd.cut(a.lat.abs(), [0, 23.5, 35, 45, 90], labels=["0–23,5°", "23,5–35°", "35–45°", "> 45°"])
+    rijen = []
+    for band, g in a.groupby("band", observed=True):
+        rijen.append([str(band), len(g), int((g.d > 0).sum()), g2(g["ongecorrigeerd"].mean()), g2(g["suite nu"].mean()),
+                      f2(g.d.mean())])
+    return rijen or None
+
+
 def vorm_tekst(u, taal):
     """Readable description of a chosen form."""
     nl = taal == "nl"
@@ -680,6 +743,9 @@ def vorm_tekst(u, taal):
     delen = []
     if k.get("nacht") == "kust_uit":
         delen.append("geen nachtcorrectie aan de kust" if nl else "no night correction at the coast")
+    elif k.get("nacht") == "overal_uit":
+        delen.append("’s nachts geen correctie (kust, binnenland en meren)" if nl else
+                     "no correction at night (coast, inland and lakes)")
     fm = k.get("f_modus")
     if isinstance(fm, (int, float)) and not isinstance(fm, bool):
         delen.append((f"landreferentie {fm:+.1f} °C".replace(".", ",") if nl else f"land reference {fm:+.1f} °C"))
@@ -848,10 +914,12 @@ def samenvatting(b: Bron, taal):
 def gevolgen(b: Bron, taal):
     nl = taal == "nl"
     uit = [
-        ("HESTIA en PYROX (terugblik op een evenement): het niveau van de hitte telt. Buiten Nederland wordt de vorm per "
-         "zone zoals in het parameterbestand waar die is overgenomen; elders blijft de huidige suite." if nl else
-         "HESTIA and PYROX (hindcast of an event): the level of the heat matters. Outside the Netherlands the form per zone "
-         "follows the parameter file where it was adopted; elsewhere the current suite stays."),
+        ("HESTIA en PYROX (terugblik op een evenement): het niveau van de hitte telt. Buiten Nederland krijgt elke zone "
+         "wat in het parameterbestand onder ‘in de suite’ staat: de nieuwe vorm, geen correctie of de huidige suite. "
+         "Buiten de zone Gematigd staat de correctie ’s nachts overal uit." if nl else
+         "HESTIA and PYROX (hindcast of an event): the level of the heat matters. Outside the Netherlands each zone gets "
+         "what the parameter file lists under 'in the suite': the new form, no correction or the current suite. Outside "
+         "the temperate zone the correction is off at night everywhere."),
         ("Voor de inbouw moet de suite voor de nachtregel dezelfde kustdefinitie gebruiken als THALASSA (zee binnen "
          "10 km, naast het eigen kustkenmerk), en moet de suite de zone van een plek kennen (Köppen-kaart en de vakken "
          "voor koude kusten, met controlesom)." if nl else
@@ -1027,6 +1095,7 @@ BRONNEN = [
     "Lewis, W., Yuter, S. & Miller, M. (2026). Is ERA5 fit for purpose? EGU General Assembly 2026, EGU26-15265 (congresbijdrage).",
     "Venema, V.K.C. e.a. (2012). Benchmarking homogenization algorithms for monthly data. Climate of the Past 8, 89–115.",
     "Alexandersson, H. (1986). A homogeneity test applied to precipitation data. Journal of Climatology 6, 661–675.",
+    "Sandu, I., Beljaars, A., Bechtold, P., Mauritsen, T. & Balsamo, G. (2013). Why is it so difficult to represent stably stratified conditions in numerical weather prediction (NWP) models? J. Adv. Model. Earth Syst. 5, 117–133. https://doi.org/10.1002/jame.20013",
     "Raymond, C., Matthews, T. & Horton, R.M. (2020). The emergence of heat and humidity too severe for human tolerance. Science Advances 6, eaaw1838.",
     "Iqbal e.a. (2026). ERA5 can overstate changes in the frequency of extreme heat: a New Zealand case study. Int. J. Climatol.",
     "Natural Earth (10m lakes, public domain); NOAA Integrated Surface Database (ISD-Lite) en stationslijst isd-history; NOAA Historical Observing Metadata Repository (HOMR); KNMI daggegevens; Open-Meteo (era5_seamless).",

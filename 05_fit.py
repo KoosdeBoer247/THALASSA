@@ -115,9 +115,15 @@ def main():
         if len(fit) < 2:
             print(f"{zone}: too few fit stations ({len(fit)}); skipped")
             continue
-        naam, k, J = kies(ek, fit)
+        naam, k_fit, J = kies(ek, fit)
+        # night term (ANALYSIS_PLAN section 5b point 8, version 1.13): outside the zones in nachtterm_zones the
+        # deployed form has no correction at night anywhere. All fit and test stations are THALASSA coast
+        # stations, where 'kust_uit' already switches the night off, so fit and test results are unchanged;
+        # only inland and lake sites differ.
+        nacht_zone = zone in CONFIG.get("nachtterm_zones", ["Gematigd"])
+        k = k_fit if (k_fit.geen or nacht_zone) else model.replace(k_fit, nacht="overal_uit")
         uitslag = dict(variant=naam, keuze=model.asdict(k) if hasattr(model, "asdict") else k.__dict__,
-                       label=k.label(), J_fit=J, n_fit=len(fit), n_toets=len(toets), n_controle=len(ctrl),
+                       keuze_fit=model.asdict(k_fit), label=k.label(), J_fit=J, n_fit=len(fit), n_toets=len(toets), n_controle=len(ctrl),
                        stations_fit=[s.icao for s in fit], stations_toets=[s.icao for s in toets])
         if toets:
             r0 = gem(ek, toets, model.Keuze(geen=True))
@@ -165,6 +171,8 @@ def main():
             uitslag["in_suite_vorm"] = "suite"
         uitslag["in_suite"] = {"gekozen": uitslag["label"], "geen": "geen correctie",
                                "suite": "suite (ongewijzigd)"}[uitslag["in_suite_vorm"]]
+        if uitslag["in_suite_vorm"] == "suite" and not nacht_zone:
+            uitslag["in_suite"] = "suite, 's nachts geen correctie (nacht=overal_uit)"
         zones[zone] = uitslag
         rijen.append(dict(zone=zone, variant=naam, label=k.label(), **{f"J_{n}": v for n, v in J.items()},
                           oordeel_fase4=uitslag.get("oordeel_fase4"), beter_dan_suite=uitslag.get("beter_dan_suite"),

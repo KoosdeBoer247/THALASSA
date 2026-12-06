@@ -70,7 +70,7 @@ local solar time); afternoon (12–17 h) and night (0–5 h) MAE; spread = day-t
   not the value expected under B ((k − 1) × trend of the station's P95); B in the opposite case; otherwise undecided.
   GEV mapping fitted on 1951–1990, judged on 1991–2025 (MAE of TXx, 20-year return level, trend).
 
-## 5b. Decisions after the results (versions 1.9–1.12, 5–6 December 2026)
+## 5b. Decisions after the results (versions 1.9–1.13, 5–6 December 2026)
 
 These decisions were taken **after** steps 3–7 had produced their results. They are recorded as such; none of
 them changes a rule, measure, candidate, threshold or zone assignment of section 5, and none changes a number in the
@@ -136,6 +136,26 @@ results.
    against 1.51). Consequence, stated in the report: for a zone decided by this fallback the choice is made on the
    test stations themselves, so the test is no longer independent there; a check with other stations is needed
    before the factors go into the suite. `05_fit.py` writes `in_suite_vorm` (gekozen / geen / suite) and `in_suite`.
+8. **Night term only in the temperate zone (version 1.13, 6 December 2026).** Author's decision after the 1.12
+   results. The report of 1.12 showed that the suite's night correction makes the night error larger at most stations
+   outside the Netherlands (inland controls such as Kuala Lumpur 0.77 → 3.20 °C, Al Udeid 1.44 → 3.15 °C). Analysis
+   of the 84 stations where the current suite corrects at night (night MAE with and without correction differs by
+   more than 0.02 °C): worse at 59; by latitude 18 of 20 worse in 0–23.5° (+0.75 °C on average), 21 of 30 in
+   23.5–35°, 15 of 23 in 35–45°, 5 of 11 above 45° (−0.06 °C); Spearman correlation of the change with |latitude|
+   −0.36 (p < 0.001); per zone neutral only in Gematigd (6 of 14 worse, +0.04 °C). The night values of f_land are
+   about −1.5 to −2.6 °C in all typical situations, mostly a fixed term, strongest in clear calm weather and smaller
+   with wind. Explanation (fits the numbers, not proven, because the sign of the night error per station is not in
+   the result files): the night term corrects the known warm bias of the ECMWF model in stable night boundary layers
+   (too much turbulent mixing; Sandu et al. 2013, J. Adv. Model. Earth Syst. 5, 117–133), which is large over open
+   Dutch grassland on clear, calm nights but small in humid tropical nights, over warm sea water and at airports in
+   warm cities. Decision: outside the zones listed in `nachtterm_zones` (config; only Gematigd) every correction is
+   off at night everywhere, coast, inland and lakes (`nacht='overal_uit'` in `thalassa/model.py`). The Netherlands are
+   unchanged. All fit and test stations are THALASSA coast stations where `kust_uit` already switches the night off,
+   so fit and test results do not change (checked in the fake-world test: `overal_uit` equals `kust_uit` exactly at
+   every coast station); the daily maximum does not change either. What changes: inland and lake sites in the zones
+   with a correction (now Tropen and Subtropen). Cost: the two tropical lake stations lose the benefit of the night
+   correction. A finer rule (night term only in stable conditions, clear and calm, in any zone) fits the physics
+   better but needs hourly data with the sign of the night error; left for later.
 
 ## 6. Not part of this plan
 
@@ -297,7 +317,7 @@ globe and MRT; the error in the ERA5 radiation itself is not measured. Measures,
 | `02_ophalen.py` | d9d5e768913626e6 (version 1.3) |
 | `03_toets.py` | f663732054999e01 (version 1.4) |
 | `04_diagnose.py` | 7c6e7dfd4222602c (version 1.4) |
-| `05_fit.py` | 536b41bb3b0fcc4b (version 1.12; adoption rule and fallback, section 5b points 6 and 7) |
+| `05_fit.py` | cccdb236c9c3fbb2 (version 1.13; adoption, fallback, night off outside nachtterm_zones) |
 | `06_meren.py` | c920bfda4ddde461 |
 | `07_knmi.py` | 9b990efad54bb310 (version 1.9; at least 15 summers per period, homogenised series marked) |
 | `08_rapport.py` | 80f635e265cd1020 |
@@ -307,16 +327,16 @@ globe and MRT; the error in the ERA5 radiation itself is not measured. Measures,
 | `suite/era5_kustcorrectie.py` | f136a1f501818c4d (version 1.10, suite commit e9bcdf2; params unchanged) |
 | `suite/thermal_env.py` | 6bb9343bcc7d866e (version 1.7, unchanged copy, commit 4c03733) |
 | `tests/test_indices.py` | d2beb98051944fad (version 1.8; empty exclusion list for the fake world) |
-| `thalassa_config.json` | b3adccbcb22b802f (version 1.8; list of stations dropped for homogeneity) |
-| `tests/test_thalassa.py` | a9a57437a0b43582 (version 1.10; core against the corrected suite at a station with shift +11 h) |
+| `thalassa_config.json` | ab9880c752bc0093 (version 1.13; nachtterm_zones) |
+| `tests/test_thalassa.py` | c9a46d0f05c1d75b (version 1.13; check of nacht='overal_uit') |
 | `thalassa/__init__.py` | e3b0c44298fc1c14 |
 | `thalassa/config.py` | 026de5d175b979e2 (version 1.4) |
 | `thalassa/geo.py` | d232c3d4d6b4325d (version 1.4) |
 | `thalassa/kaarten.py` | 46db67c099e38fe4 (version 1.9; Köppen map with the stations) |
 | `thalassa/maten.py` | d1b0e08d50105a90 (version 1.3) |
-| `thalassa/model.py` | c5f90c7929d64cab (version 1.10; local hour as in suite commit e9bcdf2) |
+| `thalassa/model.py` | 970ed4c1915b8846 (version 1.13; nacht='overal_uit') |
 | `thalassa/noaa.py` | 03df0b6cbb8a355b |
-| `thalassa/rapport.py` | 59fe11a566303f4d (version 1.12; adoption, fallback and 'in the suite' in table and text) |
+| `thalassa/rapport.py` | 49c96ba36624608d (version 1.13; night-term section, fixes) |
 | `thalassa/seizoen.py` | ccd95cc550d15de9 (version 1.3, new) |
 | `tests/test_uitsluiten.py` | 649d54897b718c4f (version 1.8, new) |
 | `thalassa/werk.py` | cf201bcac3543d23 (version 1.8; leaves the dropped stations out) |
@@ -384,3 +404,9 @@ the fit and the chosen forms are unchanged. Steps 5 and 8 are run again.
 
 Note (version 1.12, 6 December 2026): fallback as in section 5b point 7. Fit, chosen forms and adoption are
 unchanged; only what goes into the suite for a zone that is not adopted. Steps 5 and 8 are run again.
+
+Note (version 1.13, 6 December 2026): night term only in the temperate zone, section 5b point 8. Fit, test and
+adoption unchanged; inland and lake sites in Tropen and Subtropen get no correction at night. Also fixed in the
+report: a stray "not yet available" line under the findings per station, an outdated sentence under the
+consequences, and a warning when `knmi_per_station.csv` is older than version 1.9. Steps 5 and 8 are run again
+(and 7 if its result file is older than 1.9).

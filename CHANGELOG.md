@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.13 – 6 December 2026
+- Night term only in the temperate zone (author's decision after the 1.12 results; `ANALYSIS_PLAN.md` section 5b
+  point 8): the Dutch night term of f_land corrects the ECMWF warm bias in stable night boundary layers and harms at
+  59 of 84 stations outside the Netherlands, most in the tropics. Outside `nachtterm_zones` (only Gematigd) every
+  correction is off at night everywhere: new `nacht='overal_uit'` in `thalassa/model.py`, new config key
+  `nachtterm_zones`. `05_fit.py` deploys the chosen form with `overal_uit` outside those zones (`keuze`; the fitted
+  form stays in `keuze_fit`). Fit, test and adoption unchanged.
+- `tests/test_thalassa.py`: `overal_uit` gives no correction at night at any station and equals `kust_uit` at every
+  coast station.
+- `thalassa/rapport.py`: new section "The night term outside the Netherlands" (table per latitude band, explanation,
+  Sandu et al. 2013 in the sources); form label for `overal_uit`; fixed the stray "not yet available" line under the
+  findings per station and the outdated first sentence under the consequences; warning when the KNMI result file is
+  older than version 1.9.
+- Run again: `05_fit.py`, `08_rapport.py` (and `07_knmi.py` if not yet run in 1.9 or later).
+
 ## 1.12 – 6 December 2026
 - Fallback (author's decision after the 1.11 results; `ANALYSIS_PLAN.md` section 5b point 7): a zone whose chosen
   form is not adopted gets the better of the current suite and no correction on the test stations. On the 1.11
