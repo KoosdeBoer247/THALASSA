@@ -358,12 +358,17 @@ def maak(werk: Path, taal: str, uit: Path):
                   "The rules for selection, measures, candidates and decisions were fixed, with checksums, before the data "
                   "were fetched (29 November 2026). Two additions came later, but before the analysis (step 3): the "
                   "homogeneity rule (2 December) and the exploratory comparison of heat-stress indices (3 December)."),
-                L("Overname in de suite: per zone alleen als de gekozen vorm op de toetsstations beter is dan de huidige "
-                  "suite; anders blijft de suite. Dit principe is vastgelegd op 5 december 2026, nadat de uitkomsten "
-                  "bekend waren, omdat het analyseplan deze situatie niet regelde.",
-                  "Adoption in the suite: per zone only when the chosen form beats the current suite on the test "
-                  "stations; otherwise the suite stays. This principle was fixed on 5 December 2026, after the results "
-                  "were known, because the analysis plan did not cover this case.")):
+                L("Overname in de suite: per zone alleen als de gekozen vorm op de toetsstations (1) een kleinere MAE van "
+                  "het dagmaximum heeft dan de huidige suite, (2) geen grotere MAE heeft dan ERA5 zonder correctie, en "
+                  "(3) de binnenlandcontrole haalt waar de zone controles heeft; anders blijft de suite. Het analyseplan "
+                  "regelde dit niet. Het principe is vastgelegd op 5 december 2026, nadat de uitkomsten bekend waren, en "
+                  "op 6 december aangescherpt met (2) en (3), na de keuze per zone maar vóór het bekijken van de getallen "
+                  "per zone.",
+                  "Adoption in the suite: per zone only when the chosen form, on the test stations, (1) has a lower "
+                  "daily-maximum MAE than the current suite, (2) has no higher MAE than uncorrected ERA5, and (3) passes "
+                  "the inland-control rule where the zone has controls; otherwise the suite stays. The analysis plan did "
+                  "not cover this. The principle was fixed on 5 December 2026, after the results were known, and tightened "
+                  "with (2) and (3) on 6 December, after the choice per zone but before the numbers per zone were seen.")):
         punt(zin)
 
     # -------------------------------------------------------- homogeneity
@@ -463,10 +468,13 @@ def maak(werk: Path, taal: str, uit: Path):
             over = u.get("overnemen", u.get("beter_dan_suite"))
             rijen.append([z(zone, taal), u["variant"], vorm_tekst(u, taal), u["n_fit"], u["n_toets"], f2(t0.get("txx")),
                           f2(tg.get("txx")), g2(t0.get("dagmax_mae")), g2(ts.get("dagmax_mae")), g2(tg.get("dagmax_mae")),
-                          ja if u.get("beter_dan_suite") else nee, ja if over else nee])
+                          ja if u.get("beter_dan_suite") else nee,
+                          ja if u.get("niet_slechter_dan_ruw", tg.get("dagmax_mae", 9) <= t0.get("dagmax_mae", 0)) else nee,
+                          {True: ja, False: nee, None: "–"}[u.get("controle_ok")], ja if over else nee])
         tabel([L("Zone", "Zone"), "", L("Vorm", "Form"), "fit", L("toets", "test"), L("TXx ruw", "TXx raw"),
                L("TXx gekozen", "TXx chosen"), L("MAE ruw", "MAE raw"), "MAE suite", L("MAE gekozen", "MAE chosen"),
-               L("Beter dan suite", "Better than suite"), L("Overgenomen", "Adopted")], rijen)
+               L("Beter dan suite", "Better than suite"), L("Niet slechter dan ruw", "Not worse than raw"),
+               L("Controle", "Controls"), L("Overgenomen", "Adopted")], rijen)
         p(L("Alle getallen voor de toetsstations, die niet meetelden bij de keuze. 'Geen correctie' is gelijk aan ERA5 "
             "zonder correctie; daar zegt de vergelijking met de suite het meest.",
             "All numbers for the test stations, which played no part in the choice. 'No correction' equals uncorrected "
@@ -633,8 +641,10 @@ def maak(werk: Path, taal: str, uit: Path):
                   "verandering zijn erin gebleven.",
                   "The homogeneity check often could not establish the cause of a step; stations without a confirmed change "
                   "stayed in."),
-                L("Het principe voor overname per zone is vastgelegd nadat de uitkomsten bekend waren.",
-                  "The principle for adoption per zone was fixed after the results were known."),
+                L("Het principe voor overname per zone is vastgelegd nadat de uitkomsten bekend waren. Bij 8 tot 9 "
+                  "toetsstations per zone kan een klein verschil met de suite toeval zijn.",
+                  "The principle for adoption per zone was fixed after the results were known. With 8 to 9 test stations "
+                  "per zone a small difference with the suite can be chance."),
                 L("Vocht, wind en straling zijn niet gecorrigeerd; WBGT en UTCI aan de kust erven die fouten (zie het "
                   "literatuuroverzicht en de verkennende analyse 6c van het analyseplan).",
                   "Humidity, wind and radiation are not corrected; WBGT and UTCI at the coast inherit those errors (see the "
@@ -747,6 +757,13 @@ def bevindingen(b: Bron, taal):
     return uit
 
 
+def _reden_nl(r):
+    """Dutch text for the reason a zone was not adopted (05_fit.py writes English)."""
+    return (r or "").replace("not better than the suite", "niet beter dan de suite") \
+        .replace("worse than no correction", "slechter dan geen correctie") \
+        .replace("inland controls fail", "binnenlandcontrole faalt").replace("no test stations", "geen toetsstations")
+
+
 def samenvatting(b: Bron, taal):
     nl = taal == "nl"
     uit = []
@@ -775,10 +792,13 @@ def samenvatting(b: Bron, taal):
             over = u.get("overnemen", u.get("beter_dan_suite"))
             uit.append((f"{zone}: {vorm_tekst(u, taal)}. Op de toetsstations MAE {g2(tg.get('dagmax_mae'))} °C, tegen "
                         f"{g2(ts.get('dagmax_mae'))} met de suite en {g2(t0.get('dagmax_mae'))} zonder correctie. "
-                        f"{'Overgenomen.' if over else 'Niet overgenomen: de suite blijft.'}" if nl else
+                        f"{'Overgenomen.' if over else 'Niet overgenomen: de suite blijft.'}"
+                        + (f" ({_reden_nl(u.get('reden_niet_overnemen'))})" if not over and u.get('reden_niet_overnemen')
+                           else "") if nl else
                         f"{ZONE_EN.get(zone, zone)}: {vorm_tekst(u, taal)}. On the test stations MAE "
                         f"{g2(tg.get('dagmax_mae'))} °C, against {g2(ts.get('dagmax_mae'))} with the suite and "
-                        f"{g2(t0.get('dagmax_mae'))} without correction. {'Adopted.' if over else 'Not adopted: the suite stays.'}"))
+                        f"{g2(t0.get('dagmax_mae'))} without correction. {'Adopted.' if over else 'Not adopted: the suite stays.'}"
+                        + (f" ({u.get('reden_niet_overnemen')})" if not over and u.get('reden_niet_overnemen') else "")))
     if b.meren is not None:
         g = b.meren.groupby("variant").mean(numeric_only=True)
         met = [i for i in g.index if "met meren" in str(i)]

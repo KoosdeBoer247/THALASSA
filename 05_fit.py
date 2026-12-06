@@ -22,9 +22,12 @@ uncorrected ERA5 with the phase-4 rule, and against the current suite
 form must not make them worse than the suite by more than 0.05 C.
 
 Use:  python 05_fit.py --suite C:/pad/thermopoulos
-Adoption (decided 5 December 2026, after the results were known): the suite
-changes in a zone only when the chosen form beats the current suite on the
-test stations ("overnemen" in the parameter file); otherwise the suite stays.
+Adoption ("overnemen" in the parameter file; ANALYSIS_PLAN section 5b point 1,
+tightened in version 1.11 on 6 December 2026): the suite changes in a zone only
+when, on the test stations, the chosen form (1) has a lower daily-maximum MAE
+than the current suite, (2) has a daily-maximum MAE not higher than uncorrected
+ERA5, and (3) passes the inland-control rule where the zone has controls;
+otherwise the suite stays.
 
 Output: <werk>/resultaten/fit_per_zone.csv, toets_per_station.csv,
 gekozen_per_station.csv (chosen form on every coastal, island and inland
@@ -124,10 +127,6 @@ def main():
             for st in toets:
                 for vn, kz in (("ongecorrigeerd", model.Keuze(geen=True)), ("suite", model.Keuze()), ("gekozen", k)):
                     per_st.append(dict(icao=st.icao, zone=zone, variant=vn, **maten.maten(st, model.correctie(ek, st, kz))))
-        # adoption (ANALYSIS_PLAN section 5, decided 5 December 2026 after the results were known): the suite
-        # changes in a zone only when the chosen form beats the current suite on the test stations
-        uitslag["overnemen"] = bool(uitslag.get("beter_dan_suite", False))
-        uitslag["in_suite"] = uitslag["label"] if uitslag["overnemen"] else "suite (ongewijzigd)"
         for st in [s for s in sts if s.zone == zone and s.info.get("type") in ("kust", "eiland", "landinwaarts")]:
             alle.append(dict(icao=st.icao, zone=zone, type=st.info.get("type"), rol=wk.rol(st), variant="gekozen",
                              **maten.maten(st, model.correctie(ek, st, k))))
@@ -135,12 +134,41 @@ def main():
             c1, c2 = gem(ek, ctrl, model.Keuze()), gem(ek, ctrl, k)
             uitslag.update(controle_suite=c1, controle_gekozen=c2,
                            controle_ok=bool(c2["dagmax_mae"] <= c1["dagmax_mae"] + 0.05))
+        # adoption (ANALYSIS_PLAN section 5b point 1; tightened in version 1.11, decided by the author on
+        # 6 December 2026 after the 1.10 fit had been printed but before its numbers per zone were seen):
+        # better than the suite, not worse than no correction, and the inland controls pass (no controls in the
+        # zone: criterion 3 not tested, reported as such)
+        if toets:
+            uitslag["niet_slechter_dan_ruw"] = bool(r2["dagmax_mae"] <= r0["dagmax_mae"])
+        ok_ctrl = uitslag.get("controle_ok")
+        uitslag["overnemen"] = bool(uitslag.get("beter_dan_suite", False) and uitslag.get("niet_slechter_dan_ruw", False)
+                                    and ok_ctrl is not False)
+        reden = [] if toets else ["no test stations"]
+        if toets and not uitslag.get("beter_dan_suite", False):
+            reden.append("not better than the suite")
+        if toets and not uitslag.get("niet_slechter_dan_ruw", False):
+            reden.append("worse than no correction")
+        if ok_ctrl is False:
+            reden.append("inland controls fail")
+        uitslag["reden_niet_overnemen"] = "; ".join(reden)
+        uitslag["controle_getoetst"] = ok_ctrl is not None
+        uitslag["in_suite"] = uitslag["label"] if uitslag["overnemen"] else "suite (ongewijzigd)"
         zones[zone] = uitslag
         rijen.append(dict(zone=zone, variant=naam, label=k.label(), **{f"J_{n}": v for n, v in J.items()},
                           oordeel_fase4=uitslag.get("oordeel_fase4"), beter_dan_suite=uitslag.get("beter_dan_suite"),
-                          controle_ok=uitslag.get("controle_ok"), overnemen=uitslag.get("overnemen")))
-        print(f"{zone}: {naam} ({k.label()}); test: {uitslag.get('oordeel_fase4')}, "
-              f"better than suite: {uitslag.get('beter_dan_suite')}; adopted: {uitslag.get('overnemen')}")
+                          niet_slechter_dan_ruw=uitslag.get("niet_slechter_dan_ruw"),
+                          controle_ok=uitslag.get("controle_ok"), overnemen=uitslag.get("overnemen"),
+                          mae_toets_ruw=(uitslag.get("toets_ongecorrigeerd") or {}).get("dagmax_mae"),
+                          mae_toets_suite=(uitslag.get("toets_suite") or {}).get("dagmax_mae"),
+                          mae_toets_gekozen=(uitslag.get("toets_gekozen") or {}).get("dagmax_mae"),
+                          reden_niet_overnemen=uitslag.get("reden_niet_overnemen")))
+        def _m(x):
+            return f"{x['dagmax_mae']:.2f}" if x else "-"
+        ctrl_txt = {True: "pass", False: "FAIL", None: "no controls"}[ok_ctrl]
+        print(f"{zone}: {naam} ({k.label()})\n   test MAE raw {_m(uitslag.get('toets_ongecorrigeerd'))} / suite "
+              f"{_m(uitslag.get('toets_suite'))} / chosen {_m(uitslag.get('toets_gekozen'))}; phase-4: "
+              f"{uitslag.get('oordeel_fase4')}; inland controls: {ctrl_txt}\n   adopted: {uitslag.get('overnemen')}"
+              + (f" ({uitslag['reden_niet_overnemen']})" if uitslag.get("reden_niet_overnemen") else ""))
     pd.DataFrame(rijen).round(3).to_csv(res / "fit_per_zone.csv", index=False)
     pd.DataFrame(per_st).round(3).to_csv(res / "toets_per_station.csv", index=False)
     pd.DataFrame(alle).round(3).to_csv(res / "gekozen_per_station.csv", index=False)

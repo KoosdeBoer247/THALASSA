@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.11 – 6 December 2026
+- Adoption rule tightened (author's decision; `ANALYSIS_PLAN.md` section 5b point 6): a zone's chosen form goes into
+  the suite only when on the test stations it beats the current suite, is not worse than uncorrected ERA5, and passes
+  the inland controls where the zone has them.
+- `05_fit.py`: new fields `niet_slechter_dan_ruw`, `controle_getoetst`, `reden_niet_overnemen`; `fit_per_zone.csv` also
+  holds the test MAE of raw, suite and chosen form; the log prints these numbers and the reason when a zone is not
+  adopted. Fit and chosen forms unchanged.
+- `thalassa/rapport.py`: form table with the columns "Not worse than raw" and "Controls"; method text and limitation
+  describe the rule, its timing and the small number of test stations; the summary gives the reason for non-adoption.
+- Run again: `05_fit.py`, `08_rapport.py`.
+
 ## 1.10 – 6 December 2026
 - The suite applied the f_land coefficients (fitted per UTC hour in the Netherlands) per UTC hour everywhere, so far
   from the Netherlands the Dutch night coefficients were used in the afternoon. Found by an independent review;

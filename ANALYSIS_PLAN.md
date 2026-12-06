@@ -70,7 +70,7 @@ local solar time); afternoon (12–17 h) and night (0–5 h) MAE; spread = day-t
   not the value expected under B ((k − 1) × trend of the station's P95); B in the opposite case; otherwise undecided.
   GEV mapping fitted on 1951–1990, judged on 1991–2025 (MAE of TXx, 20-year return level, trend).
 
-## 5b. Decisions after the results (versions 1.9–1.10, 5–6 December 2026)
+## 5b. Decisions after the results (versions 1.9–1.11, 5–6 December 2026)
 
 These decisions were taken **after** steps 3–7 had produced their results. They are recorded as such; none of
 them changes a rule, measure, candidate, threshold or zone assignment of section 5, and none changes a number in the
@@ -115,6 +115,18 @@ results.
    result that uses the current suite or a candidate form outside the Netherlands changes. Steps 3, 4, 5 and 6 (and
    the exploratory step 11) must be run again; their earlier results are void. Steps 1, 2, 7 and 10 do not use the
    correction. The adoption rule of point 1 is not changed here; the review's remarks on it are open.
+6. **Adoption rule tightened (version 1.11, 6 December 2026).** Point 1 is replaced by: per zone the suite changes
+   only when the chosen form, on the test stations, (1) has a lower daily-maximum MAE than the current suite,
+   (2) has a daily-maximum MAE not higher than uncorrected ERA5, and (3) passes the inland-control rule of section 5
+   where the zone has inland controls (a zone without controls is not blocked by (3); this is reported). Otherwise the
+   suite stays in that zone. Timing, stated plainly: the independent review and the author's assistant proposed (2)
+   and (3) on 6 December, after the 1.9 results had shown that in Droog the chosen form was worse than no correction
+   and failed the controls. The author decided to adopt the rule after the 1.10 run of `05_fit.py` had printed the
+   chosen form per zone and whether it beat the suite, but before the MAE numbers per zone of that run and before
+   its comparison with uncorrected ERA5 were seen. The rule is therefore not blind to earlier results; it was chosen
+   because a form that is worse than no correction, or that harms the inland controls, should not go into the suite.
+   `05_fit.py` writes `niet_slechter_dan_ruw`, `controle_getoetst` and `reden_niet_overnemen` per zone and prints
+   the test MAE of raw, suite and chosen form.
 
 ## 6. Not part of this plan
 
@@ -276,7 +288,7 @@ globe and MRT; the error in the ERA5 radiation itself is not measured. Measures,
 | `02_ophalen.py` | d9d5e768913626e6 (version 1.3) |
 | `03_toets.py` | f663732054999e01 (version 1.4) |
 | `04_diagnose.py` | 7c6e7dfd4222602c (version 1.4) |
-| `05_fit.py` | 4a30ca3f8aa44357 (version 1.9; adoption per zone, chosen form per station) |
+| `05_fit.py` | c2487c75f4f6397f (version 1.11; tightened adoption rule, section 5b point 6) |
 | `06_meren.py` | c920bfda4ddde461 |
 | `07_knmi.py` | 9b990efad54bb310 (version 1.9; at least 15 summers per period, homogenised series marked) |
 | `08_rapport.py` | 80f635e265cd1020 |
@@ -295,7 +307,7 @@ globe and MRT; the error in the ERA5 radiation itself is not measured. Measures,
 | `thalassa/maten.py` | d1b0e08d50105a90 (version 1.3) |
 | `thalassa/model.py` | c5f90c7929d64cab (version 1.10; local hour as in suite commit e9bcdf2) |
 | `thalassa/noaa.py` | 03df0b6cbb8a355b |
-| `thalassa/rapport.py` | 80b257c3a96c6341 (version 1.10; local hour explained) |
+| `thalassa/rapport.py` | c7674b850cc4ae48 (version 1.11; adoption criteria in table and text) |
 | `thalassa/seizoen.py` | ccd95cc550d15de9 (version 1.3, new) |
 | `tests/test_uitsluiten.py` | 649d54897b718c4f (version 1.8, new) |
 | `thalassa/werk.py` | cf201bcac3543d23 (version 1.8; leaves the dropped stations out) |
@@ -357,3 +369,6 @@ No calculation changed; only `08_rapport.py` needs to be run again.
 Note (version 1.10, 6 December 2026): the suite copy in `suite/` is replaced by Thermopoulos commit e9bcdf2 (f_land at
 local hour; section 5b point 5). Previous `era5_kustcorrectie.py` sha256 bb62c1352436b6e8; the parameter file and
 `thermal_env.py` are unchanged. Steps 3, 4, 5, 6 and 8 (and 11) are run again; steps 1, 2, 7 and 10 keep their results.
+
+Note (version 1.11, 6 December 2026): adoption rule tightened as in section 5b point 6. Only the adoption changes;
+the fit and the chosen forms are unchanged. Steps 5 and 8 are run again.
