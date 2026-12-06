@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.12 – 6 December 2026
+- Fallback (author's decision after the 1.11 results; `ANALYSIS_PLAN.md` section 5b point 7): a zone whose chosen
+  form is not adopted gets the better of the current suite and no correction on the test stations. On the 1.11
+  results: Droog no correction, Gematigd keeps the suite.
+- `05_fit.py`: `in_suite_vorm` and `in_suite` per zone; the log prints "in the suite"; `fit_per_zone.csv` has an
+  `in_suite` column.
+- `thalassa/rapport.py`: column "In the suite" in the form table; summary, conclusions and Appendix A name what goes
+  into the suite; consequences name zones decided by the fallback (test not independent there) and zones adopted
+  with a negligible gain over the suite (< 0.05 °C MAE).
+- Run again: `05_fit.py`, `08_rapport.py`.
+
 ## 1.11 – 6 December 2026
 - Adoption rule tightened (author's decision; `ANALYSIS_PLAN.md` section 5b point 6): a zone's chosen form goes into
   the suite only when on the test stations it beats the current suite, is not worse than uncorrected ERA5, and passes

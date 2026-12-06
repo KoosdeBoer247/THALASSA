@@ -70,7 +70,7 @@ local solar time); afternoon (12–17 h) and night (0–5 h) MAE; spread = day-t
   not the value expected under B ((k − 1) × trend of the station's P95); B in the opposite case; otherwise undecided.
   GEV mapping fitted on 1951–1990, judged on 1991–2025 (MAE of TXx, 20-year return level, trend).
 
-## 5b. Decisions after the results (versions 1.9–1.11, 5–6 December 2026)
+## 5b. Decisions after the results (versions 1.9–1.12, 5–6 December 2026)
 
 These decisions were taken **after** steps 3–7 had produced their results. They are recorded as such; none of
 them changes a rule, measure, candidate, threshold or zone assignment of section 5, and none changes a number in the
@@ -127,6 +127,15 @@ results.
    because a form that is worse than no correction, or that harms the inland controls, should not go into the suite.
    `05_fit.py` writes `niet_slechter_dan_ruw`, `controle_getoetst` and `reden_niet_overnemen` per zone and prints
    the test MAE of raw, suite and chosen form.
+7. **Fallback when the chosen form is not adopted (version 1.12, 6 December 2026).** Author's decision, taken after
+   the 1.11 results were known: when a zone's chosen form does not pass the rule of point 6, the zone gets the better
+   of the current suite and no correction on the test stations (lower daily-maximum MAE; a tie keeps the suite). The
+   author's reason: the results must be as good as possible, and the agreed rules must not keep a correction that
+   is worse than none. On the 1.11 results this changes one zone: Droog gets no correction (test MAE 1.54 °C without
+   correction against 2.00 with the suite; the chosen form 1.72 failed the rule). Gematigd keeps the suite (1.40
+   against 1.51). Consequence, stated in the report: for a zone decided by this fallback the choice is made on the
+   test stations themselves, so the test is no longer independent there; a check with other stations is needed
+   before the factors go into the suite. `05_fit.py` writes `in_suite_vorm` (gekozen / geen / suite) and `in_suite`.
 
 ## 6. Not part of this plan
 
@@ -288,7 +297,7 @@ globe and MRT; the error in the ERA5 radiation itself is not measured. Measures,
 | `02_ophalen.py` | d9d5e768913626e6 (version 1.3) |
 | `03_toets.py` | f663732054999e01 (version 1.4) |
 | `04_diagnose.py` | 7c6e7dfd4222602c (version 1.4) |
-| `05_fit.py` | c2487c75f4f6397f (version 1.11; tightened adoption rule, section 5b point 6) |
+| `05_fit.py` | 536b41bb3b0fcc4b (version 1.12; adoption rule and fallback, section 5b points 6 and 7) |
 | `06_meren.py` | c920bfda4ddde461 |
 | `07_knmi.py` | 9b990efad54bb310 (version 1.9; at least 15 summers per period, homogenised series marked) |
 | `08_rapport.py` | 80f635e265cd1020 |
@@ -307,7 +316,7 @@ globe and MRT; the error in the ERA5 radiation itself is not measured. Measures,
 | `thalassa/maten.py` | d1b0e08d50105a90 (version 1.3) |
 | `thalassa/model.py` | c5f90c7929d64cab (version 1.10; local hour as in suite commit e9bcdf2) |
 | `thalassa/noaa.py` | 03df0b6cbb8a355b |
-| `thalassa/rapport.py` | c7674b850cc4ae48 (version 1.11; adoption criteria in table and text) |
+| `thalassa/rapport.py` | 59fe11a566303f4d (version 1.12; adoption, fallback and 'in the suite' in table and text) |
 | `thalassa/seizoen.py` | ccd95cc550d15de9 (version 1.3, new) |
 | `tests/test_uitsluiten.py` | 649d54897b718c4f (version 1.8, new) |
 | `thalassa/werk.py` | cf201bcac3543d23 (version 1.8; leaves the dropped stations out) |
@@ -372,3 +381,6 @@ local hour; section 5b point 5). Previous `era5_kustcorrectie.py` sha256 bb62c13
 
 Note (version 1.11, 6 December 2026): adoption rule tightened as in section 5b point 6. Only the adoption changes;
 the fit and the chosen forms are unchanged. Steps 5 and 8 are run again.
+
+Note (version 1.12, 6 December 2026): fallback as in section 5b point 7. Fit, chosen forms and adoption are
+unchanged; only what goes into the suite for a zone that is not adopted. Steps 5 and 8 are run again.

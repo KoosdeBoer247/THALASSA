@@ -363,12 +363,17 @@ def maak(werk: Path, taal: str, uit: Path):
                   "(3) de binnenlandcontrole haalt waar de zone controles heeft; anders blijft de suite. Het analyseplan "
                   "regelde dit niet. Het principe is vastgelegd op 5 december 2026, nadat de uitkomsten bekend waren, en "
                   "op 6 december aangescherpt met (2) en (3), na de keuze per zone maar vóór het bekijken van de getallen "
-                  "per zone.",
+                  "per zone. Wordt de gekozen vorm niet overgenomen, dan krijgt de zone de beste van de huidige suite en "
+                  "geen correctie op de toetsstations. Dat besluit (6 december) is genomen nadat de uitkomsten bekend "
+                  "waren; voor zo’n zone is de toets daardoor niet meer onafhankelijk.",
                   "Adoption in the suite: per zone only when the chosen form, on the test stations, (1) has a lower "
                   "daily-maximum MAE than the current suite, (2) has no higher MAE than uncorrected ERA5, and (3) passes "
                   "the inland-control rule where the zone has controls; otherwise the suite stays. The analysis plan did "
                   "not cover this. The principle was fixed on 5 December 2026, after the results were known, and tightened "
-                  "with (2) and (3) on 6 December, after the choice per zone but before the numbers per zone were seen.")):
+                  "with (2) and (3) on 6 December, after the choice per zone but before the numbers per zone were seen. "
+                  "When the chosen form is not adopted, the zone gets the better of the current suite and no correction on "
+                  "the test stations. That decision (6 December) was taken after the results were known; for such a zone "
+                  "the test is therefore no longer independent.")):
         punt(zin)
 
     # -------------------------------------------------------- homogeneity
@@ -470,11 +475,12 @@ def maak(werk: Path, taal: str, uit: Path):
                           f2(tg.get("txx")), g2(t0.get("dagmax_mae")), g2(ts.get("dagmax_mae")), g2(tg.get("dagmax_mae")),
                           ja if u.get("beter_dan_suite") else nee,
                           ja if u.get("niet_slechter_dan_ruw", tg.get("dagmax_mae", 9) <= t0.get("dagmax_mae", 0)) else nee,
-                          {True: ja, False: nee, None: "–"}[u.get("controle_ok")], ja if over else nee])
+                          {True: ja, False: nee, None: "–"}[u.get("controle_ok")], ja if over else nee,
+                          in_suite_tekst(u, taal)])
         tabel([L("Zone", "Zone"), "", L("Vorm", "Form"), "fit", L("toets", "test"), L("TXx ruw", "TXx raw"),
                L("TXx gekozen", "TXx chosen"), L("MAE ruw", "MAE raw"), "MAE suite", L("MAE gekozen", "MAE chosen"),
                L("Beter dan suite", "Better than suite"), L("Niet slechter dan ruw", "Not worse than raw"),
-               L("Controle", "Controls"), L("Overgenomen", "Adopted")], rijen)
+               L("Controle", "Controls"), L("Overgenomen", "Adopted"), L("In de suite", "In the suite")], rijen)
         p(L("Alle getallen voor de toetsstations, die niet meetelden bij de keuze. 'Geen correctie' is gelijk aan ERA5 "
             "zonder correctie; daar zegt de vergelijking met de suite het meest.",
             "All numbers for the test stations, which played no part in the choice. 'No correction' equals uncorrected "
@@ -581,8 +587,10 @@ def maak(werk: Path, taal: str, uit: Path):
         tabel([L("Zone", "Zone"), "", L("Nacht uit (kust)", "Night off (coast)"), L("Drempel", "Threshold"),
                L("f_land-verschuiving", "f_land offset"), L("Eiland c", "Island c"), L("Geen correctie", "No correction"),
                L("Overgenomen", "Adopted")], rijen)
-        p(L("Niet overgenomen betekent: in die zone blijft de huidige suite.",
-            "Not adopted means: the current suite stays in that zone."), cursief=True)
+        p(L("Niet overgenomen betekent: die zone krijgt de beste van de huidige suite en geen correctie op de "
+            "toetsstations (zie de kolom ‘In de suite’ in de vorige tabel).",
+            "Not adopted means: that zone gets the better of the current suite and no correction on the test stations "
+            "(see the column 'In the suite' in the previous table)."), cursief=True)
     else:
         p(T["nog_niet"][taal], cursief=True)
 
@@ -757,6 +765,24 @@ def bevindingen(b: Bron, taal):
     return uit
 
 
+def in_suite(u):
+    """What goes into the suite for a zone: 'gekozen', 'geen' or 'suite' (05_fit.py, version 1.12)."""
+    v = u.get("in_suite_vorm")
+    if v:
+        return v
+    return "gekozen" if u.get("overnemen", u.get("beter_dan_suite")) else "suite"
+
+
+def in_suite_tekst(u, taal):
+    nl = taal == "nl"
+    v = in_suite(u)
+    if v == "gekozen":
+        return vorm_tekst(u, taal)
+    if v == "geen":
+        return "geen correctie" if nl else "no correction"
+    return "huidige suite" if nl else "current suite"
+
+
 def _reden_nl(r):
     """Dutch text for the reason a zone was not adopted (05_fit.py writes English)."""
     return (r or "").replace("not better than the suite", "niet beter dan de suite") \
@@ -792,12 +818,12 @@ def samenvatting(b: Bron, taal):
             over = u.get("overnemen", u.get("beter_dan_suite"))
             uit.append((f"{zone}: {vorm_tekst(u, taal)}. Op de toetsstations MAE {g2(tg.get('dagmax_mae'))} °C, tegen "
                         f"{g2(ts.get('dagmax_mae'))} met de suite en {g2(t0.get('dagmax_mae'))} zonder correctie. "
-                        f"{'Overgenomen.' if over else 'Niet overgenomen: de suite blijft.'}"
+                        f"{'Overgenomen.' if over else 'Niet overgenomen; in de suite: ' + in_suite_tekst(u, taal) + '.'}"
                         + (f" ({_reden_nl(u.get('reden_niet_overnemen'))})" if not over and u.get('reden_niet_overnemen')
                            else "") if nl else
                         f"{ZONE_EN.get(zone, zone)}: {vorm_tekst(u, taal)}. On the test stations MAE "
                         f"{g2(tg.get('dagmax_mae'))} °C, against {g2(ts.get('dagmax_mae'))} with the suite and "
-                        f"{g2(t0.get('dagmax_mae'))} without correction. {'Adopted.' if over else 'Not adopted: the suite stays.'}"
+                        f"{g2(t0.get('dagmax_mae'))} without correction. {'Adopted.' if over else 'Not adopted; in the suite: ' + in_suite_tekst(u, taal) + '.'}"
                         + (f" ({u.get('reden_niet_overnemen')})" if not over and u.get('reden_niet_overnemen') else "")))
     if b.meren is not None:
         g = b.meren.groupby("variant").mean(numeric_only=True)
@@ -848,6 +874,26 @@ def gevolgen(b: Bron, taal):
          "Klimatos, EHS ratio: a fixed calibration error cancels in the ratio, a too narrow distribution does not. The "
          "ratio can come out too high at the coast; the suite's text that calls it 'robust' deserves this caveat."),
     ]
+    if b.factoren is not None:
+        terug = [z_ for z_, u in b.factoren["zones"].items() if in_suite(u) == "geen" and not u.get("overnemen")]
+        if terug:
+            uit.append((f"Zonder correctie na terugval: {', '.join(terug)}. De gekozen vorm haalde de overnameregel niet, en "
+                        "de huidige suite was op de toetsstations slechter dan geen correctie. Die keuze is op de "
+                        "toetsstations zelf gemaakt, dus de toets is hier niet onafhankelijk; een controle met andere "
+                        "stations is nodig vóór de inbouw." if nl else
+                        f"No correction after fallback: {', '.join(ZONE_EN.get(x, x) for x in terug)}. The chosen form did "
+                        "not pass the adoption rule, and the current suite was worse than no correction on the test "
+                        "stations. That choice was made on the test stations themselves, so the test is not independent "
+                        "here; a check with other stations is needed before building it in."))
+        klein = [z_ for z_, u in b.factoren["zones"].items() if u.get("overnemen") and u.get("toets_suite")
+                 and u.get("toets_gekozen") and u["toets_suite"]["dagmax_mae"] - u["toets_gekozen"]["dagmax_mae"] < 0.05]
+        if klein:
+            uit.append((f"Overgenomen met een verwaarloosbaar verschil met de suite (minder dan 0,05 °C MAE): "
+                        f"{', '.join(klein)}. Daar is de nieuwe vorm in de praktijk even goed als de suite, niet beter."
+                        if nl else
+                        f"Adopted with a negligible difference from the suite (less than 0.05 °C MAE): "
+                        f"{', '.join(ZONE_EN.get(x, x) for x in klein)}. There the new form is in practice as good as the "
+                        "suite, not better."))
     if b.knmi is not None and len(b.knmi):
         if (b.knmi.qm_mae < b.knmi.ruw_mae).mean() >= 0.5:
             uit.append("GEV-quantile mapping met een KNMI-station verbetert de jaarmaxima van ERA5; geschikt als optie voor "
@@ -864,16 +910,16 @@ def conclusies(b: Bron, taal):
         uit.append(("ERA5 is aan de kust op de warmste dag wereldwijd te koel, en schommelt van dag tot dag te weinig." if nl
                     else "At the coast ERA5 is too cool on the warmest day worldwide, and varies too little from day to day."))
     if b.factoren is not None:
-        over = [z_ for z_, u in b.factoren["zones"].items() if u.get("overnemen", u.get("beter_dan_suite"))]
-        niet = [z_ for z_, u in b.factoren["zones"].items() if not u.get("overnemen", u.get("beter_dan_suite"))]
-        geen = [z_ for z_, u in b.factoren["zones"].items() if u.get("keuze", {}).get("geen")
-                and u.get("overnemen", u.get("beter_dan_suite"))]
-        uit.append((f"De Nederlandse correctie past niet overal: de vorm verschilt per klimaatzone. Overgenomen in: "
-                    f"{', '.join(over) or 'geen zone'}; daarvan zonder correctie: {', '.join(geen) or 'geen'}. De suite blijft "
-                    f"in: {', '.join(niet) or 'geen zone'}." if nl else
-                    f"The Dutch correction does not fit everywhere: the form differs per climate zone. Adopted in: "
-                    f"{', '.join(ZONE_EN.get(x, x) for x in over) or 'no zone'}; of which without correction: "
-                    f"{', '.join(ZONE_EN.get(x, x) for x in geen) or 'none'}. The suite stays in: "
+        zs = b.factoren["zones"].items()
+        geen = [z_ for z_, u in zs if in_suite(u) == "geen" or (in_suite(u) == "gekozen" and u.get("keuze", {}).get("geen"))]
+        over = [z_ for z_, u in zs if in_suite(u) == "gekozen" and not u.get("keuze", {}).get("geen")]
+        niet = [z_ for z_, u in zs if in_suite(u) == "suite"]
+        uit.append((f"De Nederlandse correctie past niet overal: de vorm verschilt per klimaatzone. Een nieuwe vorm in: "
+                    f"{', '.join(over) or 'geen zone'}; geen correctie in: {', '.join(geen) or 'geen zone'}. De huidige "
+                    f"suite blijft in: {', '.join(niet) or 'geen zone'}." if nl else
+                    f"The Dutch correction does not fit everywhere: the form differs per climate zone. A new form in: "
+                    f"{', '.join(ZONE_EN.get(x, x) for x in over) or 'no zone'}; no correction in: "
+                    f"{', '.join(ZONE_EN.get(x, x) for x in geen) or 'no zone'}. The current suite stays in: "
                     f"{', '.join(ZONE_EN.get(x, x) for x in niet) or 'no zone'}."))
     if b.diag is not None:
         uit.append(("Waar de correctie misgaat, ligt de oorzaak in de referentie: de landcellen zijn in droge, mediterrane en "
@@ -920,7 +966,9 @@ def bijlagen(d, b: Bron, taal, werk: Path, kop, p, tabel, figuur, groot):
             u = (b.factoren or {}).get("zones", {}).get(zone, {})
             over = u.get("overnemen", u.get("beter_dan_suite"))
             kop(f"{z(zone, taal)}: {vorm_tekst(u, taal) if u else '–'}"
-                + (L(" (overgenomen)", " (adopted)") if over else L(" (niet overgenomen)", " (not adopted)") if u else ""), 2)
+                + ((L(" (overgenomen)", " (adopted)") if over else
+                    L(f" (niet overgenomen; in de suite: {in_suite_tekst(u, taal)})",
+                      f" (not adopted; in the suite: {in_suite_tekst(u, taal)})")) if u else ""), 2)
             sel = w[(w.zone == zone) & (w.type != "meer")].sort_values(["type", "icao"])
             rijen = [[r.icao, str(b.namen.get(r.icao, ""))[:24].title(), r.type, str(r.rol).split(" ")[0],
                       f2(r.txx_ruw), f2(r.txx_suite), f2(r.get("txx_nieuw")),
