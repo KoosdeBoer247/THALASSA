@@ -313,6 +313,26 @@ def maak(werk: Path, taal: str, uit: Path):
                   "Measures (error = ERA5 − observation): TXx error (highest temperature per season), mean and mean "
                   "absolute error (MAE) of the daily maximum, MAE in the afternoon (12–17 h) and at night (0–5 h) in local "
                   "solar time, and the spread (day-to-day spread of the daily maximum, ERA5 divided by observation)."),
+                L("Twee betekenissen van ‘nacht’. De nachtregel van de kandidaten (‘’s nachts geen correctie aan de kust’) "
+                  "noemt het nacht zodra er geen zon is: instraling hoogstens 10 W/m², dezelfde grens als de suite. De maat "
+                  "‘MAE ’s nachts’ kijkt naar de vaste uren 0–5 lokale zonnetijd. Meestal vallen die samen. Maar boven "
+                  "ongeveer 50° breedte komt de zon in de zomer al vóór 5 uur zonnetijd op; die vroege uren zijn voor de "
+                  "regel dag (de correctie mag aan) en tellen toch mee in de nachtfout. Bij zulke stations kan de nachtfout "
+                  "van een vorm met nachtregel dus iets afwijken van die zonder correctie, zonder dat de regel faalt.",
+                  "Two meanings of 'night'. The candidates' night rule ('no correction at night at the coast') calls it "
+                  "night as soon as there is no sun: irradiance at most 10 W/m², the same limit as the suite. The measure "
+                  "'MAE at night' uses the fixed hours 0–5 local solar time. Mostly the two coincide. But above about 50° "
+                  "latitude the sun rises before 5 h solar time in summer; those early hours are day for the rule (the "
+                  "correction may be on) and still count in the night error. At such stations the night error of a form with "
+                  "the night rule can therefore differ a little from that without correction, without the rule failing."),
+                L("Kust voor de nachtregel: een station geldt als kust wanneer de zee binnen 10 km ligt (de definitie van "
+                  "THALASSA, type kust of eiland) of wanneer de suite de plek zelf kust noemt (klein aandeel land in de "
+                  "rastercel). Een test controleert dat geen kuststation onder de nachtregel een correctie krijgt op uren "
+                  "zonder zon; die test is gedraaid op een nagebootste wereld, niet op de echte stations.",
+                  "Coast for the night rule: a station counts as coast when the sea is within 10 km (THALASSA's definition, "
+                  "type kust or eiland) or when the suite itself calls the place coast (small land share in the grid cell). "
+                  "A test checks that no coast station gets a correction under the night rule in hours without sun; that "
+                  "test runs on a simulated world, not on the real stations."),
                 L("Beslisregel: een correctie werkt als de absolute TXx-fout minstens 0,3 °C kleiner wordt en de MAE van het "
                   "dagmaximum niet groter (0,3 °C is de helft van de Nederlandse ruisvloer).",
                   "Decision rule: a correction works when the absolute TXx error becomes at least 0.3 °C smaller and the MAE of the "
@@ -581,6 +601,10 @@ def maak(werk: Path, taal: str, uit: Path):
     kop(L("Beperkingen", "Limitations"))
     for zin in (L("Vijf seizoenen per station; de waarnemingen buiten de VS zijn meestal afgerond op hele graden.",
                   "Five seasons per station; observations outside the US are mostly rounded to whole degrees."),
+                L("De nachtfout (0–5 uur zonnetijd) en de nachtregel (geen zon) gebruiken niet precies dezelfde nacht. Boven "
+                  "ongeveer 50° breedte tellen in de zomer enkele zonnige ochtenduren mee in de nachtfout; zie Werkwijze.",
+                  "The night error (0–5 h solar time) and the night rule (no sun) do not use exactly the same night. Above "
+                  "about 50° latitude a few sunny morning hours count in the night error in summer; see Methods."),
                 L("Vliegvelden zijn niet altijd representatief voor de plek waar mensen hitte ondervinden (stad, strand).",
                   "Airports are not always representative of where people experience heat (city, beach)."),
                 L("De land-zeekaart van de suite kent geen binnenmeren; de merenvariant is apart getoetst.",
@@ -632,9 +656,9 @@ def vorm_tekst(u, taal):
         delen.append("geen nachtcorrectie aan de kust" if nl else "no night correction at the coast")
     fm = k.get("f_modus")
     if isinstance(fm, (int, float)) and not isinstance(fm, bool):
-        delen.append((f"landreferentie {fm:+.1f} °C" if nl else f"land reference {fm:+.1f} °C"))
+        delen.append((f"landreferentie {fm:+.1f} °C".replace(".", ",") if nl else f"land reference {fm:+.1f} °C"))
     if k.get("c") is not None:
-        delen.append((f"eilandterm {k['c']:.1f}" if nl else f"island term {k['c']:.1f}"))
+        delen.append((f"eilandterm {k['c']:.1f}".replace(".", ",") if nl else f"island term {k['c']:.1f}"))
     if k.get("drempel") == "klimaat":
         delen.append("alleen de warmste dagen van het eigen klimaat" if nl else "only the warmest days of the own climate")
     return ("huidige suite" if nl else "current suite") if not delen else "; ".join(delen)
@@ -693,11 +717,21 @@ def bevindingen(b: Bron, taal):
         nacht = kust[(kust.nacht_mae_nieuw - kust.nacht_mae_ruw) > 1.0]
         if len(nacht):
             uit.append((f"Met de gekozen vorm wordt de nachtfout meer dan 1 °C groter bij: {lijst(nacht)}. De nachtregel "
-                        "gebruikt sinds versie 1.9.1 de kustdefinitie van THALASSA (zee binnen 10 km), dus de oorzaak ligt "
+                        "gebruikt de kustdefinitie van THALASSA (zee binnen 10 km), dus de oorzaak ligt "
                         "hier niet in de kustdefinitie; dit verdient nader onderzoek." if nl else
-                        f"With the chosen form the night error grows by more than 1 °C at: {lijst(nacht)}. Since version "
-                        "1.9.1 the night rule uses THALASSA's coast definition (sea within 10 km), so the cause here is not "
+                        f"With the chosen form the night error grows by more than 1 °C at: {lijst(nacht)}. The night rule "
+                        "uses THALASSA's coast definition (sea within 10 km), so the cause here is not "
                         "the coast definition; this needs further study."))
+        if len(nacht) and b.stations is not None:
+            lat = dict(zip(b.stations.icao, b.stations.lat.abs()))
+            hoog = [i for i in nacht.icao if lat.get(i, 0) > 50]
+            if hoog:
+                uit.append((f"Daarvan liggen boven 50° breedte: {', '.join(hoog)}. Daar kan een deel van het verschil "
+                            "komen uit zonnige ochtenduren vóór 5 uur zonnetijd, die wel in de nachtfout tellen maar voor "
+                            "de nachtregel dag zijn (zie Werkwijze)." if nl else
+                            f"Of these, above 50° latitude: {', '.join(hoog)}. There part of the difference can come from "
+                            "sunny morning hours before 5 h solar time, which count in the night error but are day for the "
+                            "night rule (see Methods)."))
     uit.append(("Brookings (KBOK), Monte Real (LPMR) en Geraldton (YGEL) gedragen zich als koude kust, maar vallen volgens de "
                 "vastgelegde regels onder Mediterraan; zie Beperkingen." if nl else
                 "Brookings (KBOK), Monte Real (LPMR) and Geraldton (YGEL) behave like cold coasts but fall under Mediterranean "
@@ -843,10 +877,14 @@ def bijlagen(d, b: Bron, taal, werk: Path, kop, p, tabel, figuur, groot):
     kop(L("Bijlage A. Alle stations: zonder, met de huidige en met de gekozen correctie",
           "Appendix A. All stations: without, with the current and with the chosen correction"))
     p(L("Fouten in °C (ERA5 − meting), over vijf seizoenen 2018–2022. Ruw = ERA5 zonder correctie; suite = huidige "
-        "kustcorrectie; nieuw = de gekozen vorm van de zone (ook waar die niet is overgenomen). Lettergrootte in deze "
-        "bijlage kleiner om de tabel leesbaar op één regel per station te houden.",
+        "kustcorrectie; nieuw = de gekozen vorm van de zone (ook waar die niet is overgenomen). Nacht = MAE over 0–5 uur "
+        "zonnetijd; boven ongeveer 50° breedte vallen daar in de zomer enkele uren met zon in, waarin de correctie ook "
+        "met de nachtregel aan mag staan (zie Werkwijze). Lettergrootte in deze bijlage kleiner om de tabel leesbaar op "
+        "één regel per station te houden.",
         "Errors in °C (ERA5 − observation), over five seasons 2018–2022. Raw = uncorrected ERA5; suite = current coastal "
-        "correction; new = the chosen form of the zone (also where it was not adopted)."))
+        "correction; new = the chosen form of the zone (also where it was not adopted). Night = MAE over 0–5 h solar "
+        "time; above about 50° latitude this includes a few sunny hours in summer, in which the correction may be on "
+        "also under the night rule (see Methods)."))
     if w is None:
         p(T["nog_niet"][taal], cursief=True)
     else:

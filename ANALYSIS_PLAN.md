@@ -277,7 +277,7 @@ globe and MRT; the error in the ERA5 radiation itself is not measured. Measures,
 | `thalassa/maten.py` | d1b0e08d50105a90 (version 1.3) |
 | `thalassa/model.py` | ced14a0a550640e7 (version 1.9.1; night rule uses THALASSA's coast, section 5b point 4) |
 | `thalassa/noaa.py` | 03df0b6cbb8a355b |
-| `thalassa/rapport.py` | 764e5309bde0f60a (version 1.9.1; findings per station, appendices A–D) |
+| `thalassa/rapport.py` | c9b52fd86341c007 (version 1.9.2; findings per station, appendices A–D, two meanings of night explained) |
 | `thalassa/seizoen.py` | ccd95cc550d15de9 (version 1.3, new) |
 | `tests/test_uitsluiten.py` | 649d54897b718c4f (version 1.8, new) |
 | `thalassa/werk.py` | cf201bcac3543d23 (version 1.8; leaves the dropped stations out) |
@@ -329,3 +329,9 @@ the Köppen map with the stations.
 
 Note (version 1.9.1, 5 December 2026): the night rule is corrected as described in section 5b point 4. Steps 3, 5
 and 8 are run again; steps 1, 2, 4, 6, 7, 10 and 11 do not use the night rule and keep their results.
+
+Note (version 1.9.2, 6 December 2026): report text only. The report now explains that the night rule calls it night
+when there is no sun (irradiance at most 10 W/m², as in the suite), while the measure `nacht_mae` uses the fixed hours
+0–5 local solar time; above about 50° latitude a few sunny summer hours fall in the measure's night, so a form with the
+night rule can differ a little from no correction there. Also stated: the night-rule test runs on the simulated world.
+No calculation changed; only `08_rapport.py` needs to be run again.

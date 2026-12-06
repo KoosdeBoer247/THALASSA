@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.9.2 – 6 December 2026
+- `thalassa/rapport.py`: explains the two meanings of "night" (night rule: no sun, at most 10 W/m²; measure: 0–5 h
+  solar time, which above about 50° latitude includes a few sunny summer hours) in Methods, Limitations, the
+  findings per station and Appendix A; states the coast definition of the night rule and that its test runs on the
+  simulated world. Dutch numbers in form labels with a decimal comma. No calculation changed.
+
 ## 1.9.1 – 5 December 2026
 - `thalassa/model.py`: the night rule (`nacht="kust_uit"`, candidates V1, V2, V4–V6 and the step-1 proposals) now
   switches the correction off at night at every THALASSA coast station (type kust or eiland, sea within 10 km), not
