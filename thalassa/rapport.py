@@ -325,6 +325,14 @@ def maak(werk: Path, taal: str, uit: Path):
                   "latitude the sun rises before 5 h solar time in summer; those early hours are day for the rule (the "
                   "correction may be on) and still count in the night error. At such stations the night error of a form with "
                   "the night rule can therefore differ a little from that without correction, without the rule failing."),
+                L("Uur van de dag: de uurcorrectie van de landreferentie (f_land) is in Nederland gefit per UTC-uur, dat "
+                  "daar vrijwel gelijk is aan de zonnetijd. Elders gebruikt de suite het getal van hetzelfde lokale uur: het "
+                  "UTC-uur plus een verschuiving van round((lengte − 5°)/15) hele uren. Ook het dagmaximum en het daggemiddelde "
+                  "van de landreferentie worden over die lokale dag genomen. In Nederland is de verschuiving 0.",
+                  "Hour of day: the hourly correction of the land reference (f_land) was fitted in the Netherlands per UTC "
+                  "hour, which there is close to solar time. Elsewhere the suite uses the value of the same local hour: the "
+                  "UTC hour plus a shift of round((longitude − 5°)/15) whole hours. The day maximum and day mean of the land "
+                  "reference are also taken over that local day. In the Netherlands the shift is 0."),
                 L("Kust voor de nachtregel: een station geldt als kust wanneer de zee binnen 10 km ligt (de definitie van "
                   "THALASSA, type kust of eiland) of wanneer de suite de plek zelf kust noemt (klein aandeel land in de "
                   "rastercel). Een test controleert dat geen kuststation onder de nachtregel een correctie krijgt op uren "

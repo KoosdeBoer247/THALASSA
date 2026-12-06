@@ -17,6 +17,8 @@ at the hot end mean for HESTIA/PYROX and Klimatos?
   November 2026). THALASSA does not change the suite.
 - The model and its parameters as in `era5_kustcorrectie.py` /
   `era5_kustcorrectie_params.json` of the suite version used.
+  From version 1.10 the suite version is commit e9bcdf2 (6 December 2026): the fitted parameters are unchanged, but
+  f_land uses the local hour instead of the UTC hour (section 5b point 5).
 - Study period: five seasons 2018–2022 (see section 4: May–September north, November–March south as one
   summer, the whole year in the tropics; version 1.3).
 
@@ -68,7 +70,7 @@ local solar time); afternoon (12–17 h) and night (0–5 h) MAE; spread = day-t
   not the value expected under B ((k − 1) × trend of the station's P95); B in the opposite case; otherwise undecided.
   GEV mapping fitted on 1951–1990, judged on 1991–2025 (MAE of TXx, 20-year return level, trend).
 
-## 5b. Decisions after the results (versions 1.9 and 1.9.1, 5 December 2026)
+## 5b. Decisions after the results (versions 1.9–1.10, 5–6 December 2026)
 
 These decisions were taken **after** steps 3–7 had produced their results. They are recorded as such; none of
 them changes a rule, measure, candidate, threshold or zone assignment of section 5, and none changes a number in the
@@ -98,6 +100,21 @@ results.
    well as the suite's flag (`model.kust_thalassa`). The current suite (V0), the measures, candidates, grids and
    thresholds are unchanged. Steps 3 and 5 must be run again; their earlier results for the candidates with the
    night rule are void. The suite will need the same coast definition when the factors are built in.
+5. **Local hour in the suite (version 1.10, 6 December 2026).** An independent review of THALASSA (a separate
+   Claude session that had not seen the development, with the code and the results of the earlier run) found that
+   the suite applies the f_land coefficients per UTC hour everywhere. They were fitted on Dutch stations, where the
+   UTC hour is close to local solar time; far from the Netherlands the coefficients of the Dutch night were therefore
+   used in the afternoon (on a hot clear afternoon f_land +0.9 °C in the Netherlands, −0.5 °C at 120° E, −2.4 °C at
+   150° E, −3.4 °C at 120° W). The review also found that the gain of the chosen form per test station follows the
+   longitude, so the zone factors partly compensated this error. This is an error in the suite, not a choice of
+   THALASSA. The author corrected it in the suite (Thermopoulos commit e9bcdf2): the hour of f_land and the day of the
+   day maximum and day mean of T_land are shifted by round((lon − 5)/15) whole hours; the shift is 0 between 2.5° W
+   and 12.5° E, so the Netherlands are unchanged (checked on the suite's reference set, difference 0.0 °C).
+   `thalassa/model.py` uses the same shift; the fake-world test checks the core against the corrected suite at a
+   station with a shift of +11 h (difference 0.0000 °C) and that the old behaviour differs there. Consequence: every
+   result that uses the current suite or a candidate form outside the Netherlands changes. Steps 3, 4, 5 and 6 (and
+   the exploratory step 11) must be run again; their earlier results are void. Steps 1, 2, 7 and 10 do not use the
+   correction. The adoption rule of point 1 is not changed here; the review's remarks on it are open.
 
 ## 6. Not part of this plan
 
@@ -266,18 +283,19 @@ globe and MRT; the error in the ERA5 radiation itself is not measured. Measures,
 | `09_oude_data_omzetten.py` | e7e7bd6146f70ce0 |
 | `10_homogeniteit.py` | 43ce1ce89b4e7d1f (version 1.6.1; quality check, flags only) |
 | `11_indices.py` | c9f8e7089d66d77d (version 1.7; exploratory, section 6c) |
+| `suite/era5_kustcorrectie.py` | f136a1f501818c4d (version 1.10, suite commit e9bcdf2; params unchanged) |
 | `suite/thermal_env.py` | 6bb9343bcc7d866e (version 1.7, unchanged copy, commit 4c03733) |
 | `tests/test_indices.py` | d2beb98051944fad (version 1.8; empty exclusion list for the fake world) |
 | `thalassa_config.json` | b3adccbcb22b802f (version 1.8; list of stations dropped for homogeneity) |
-| `tests/test_thalassa.py` | 405665bdb1b15579 (version 1.9.1; check of the night rule at coast stations) |
+| `tests/test_thalassa.py` | a9a57437a0b43582 (version 1.10; core against the corrected suite at a station with shift +11 h) |
 | `thalassa/__init__.py` | e3b0c44298fc1c14 |
 | `thalassa/config.py` | 026de5d175b979e2 (version 1.4) |
 | `thalassa/geo.py` | d232c3d4d6b4325d (version 1.4) |
 | `thalassa/kaarten.py` | 46db67c099e38fe4 (version 1.9; Köppen map with the stations) |
 | `thalassa/maten.py` | d1b0e08d50105a90 (version 1.3) |
-| `thalassa/model.py` | ced14a0a550640e7 (version 1.9.1; night rule uses THALASSA's coast, section 5b point 4) |
+| `thalassa/model.py` | c5f90c7929d64cab (version 1.10; local hour as in suite commit e9bcdf2) |
 | `thalassa/noaa.py` | 03df0b6cbb8a355b |
-| `thalassa/rapport.py` | c9b52fd86341c007 (version 1.9.2; findings per station, appendices A–D, two meanings of night explained) |
+| `thalassa/rapport.py` | 80b257c3a96c6341 (version 1.10; local hour explained) |
 | `thalassa/seizoen.py` | ccd95cc550d15de9 (version 1.3, new) |
 | `tests/test_uitsluiten.py` | 649d54897b718c4f (version 1.8, new) |
 | `thalassa/werk.py` | cf201bcac3543d23 (version 1.8; leaves the dropped stations out) |
@@ -335,3 +353,7 @@ when there is no sun (irradiance at most 10 W/m², as in the suite), while the m
 0–5 local solar time; above about 50° latitude a few sunny summer hours fall in the measure's night, so a form with the
 night rule can differ a little from no correction there. Also stated: the night-rule test runs on the simulated world.
 No calculation changed; only `08_rapport.py` needs to be run again.
+
+Note (version 1.10, 6 December 2026): the suite copy in `suite/` is replaced by Thermopoulos commit e9bcdf2 (f_land at
+local hour; section 5b point 5). Previous `era5_kustcorrectie.py` sha256 bb62c1352436b6e8; the parameter file and
+`thermal_env.py` are unchanged. Steps 3, 4, 5, 6 and 8 (and 11) are run again; steps 1, 2, 7 and 10 keep their results.

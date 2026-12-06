@@ -192,8 +192,25 @@ def main():
     ref, _ = ek.corrigeer_dataframe(df, sta.lat, sta.lon)
     sta.x = x
     eigen = model.correctie(ek, sta, model.Keuze())
-    verschil = float(np.nanmax(np.abs(eigen.to_numpy() - ref.to_numpy())))
-    print(f"\nCHECK core vs suite corrigeer_dataframe: max difference {verschil:.4f} C")
+    # compare on whole local days only: the suite takes its day maximum over the fetched range (one extra
+    # day each side), the core over this June slice; with the local-hour shift (version 1.10) the first
+    # and last local day of the slice are incomplete for the core
+    sv = ek.uur_verschuiving(sta.lon)
+    lokaal_dag = (x.index + pd.Timedelta(hours=sv)).normalize()
+    heel = (lokaal_dag > lokaal_dag.min()) & (lokaal_dag < lokaal_dag.max())
+    verschil = float(np.nanmax(np.abs(eigen.to_numpy()[heel] - ref.to_numpy()[heel])))
+    print(f"\nCHECK core vs suite corrigeer_dataframe ({sta.icao}, lon {sta.lon:.1f}, shift {sv:+d} h, "
+          f"whole local days): max difference {verschil:.4f} C")
+    if sv == 0:
+        fouten.append("core-vs-suite check uses a station without local-hour shift; pick one far from 5 E")
+    echt = ek.uur_verschuiving
+    ek.uur_verschuiving = lambda lon: 0           # the UTC-hour behaviour of version 1.9.2 and earlier
+    oud = model.correctie(ek, sta, model.Keuze())
+    ek.uur_verschuiving = echt
+    d_oud = float(np.nanmax(np.abs(oud.to_numpy()[heel] - ref.to_numpy()[heel])))
+    print(f"CHECK the old UTC-hour core differs from the suite here: max {d_oud:.2f} C")
+    if d_oud < 0.1:
+        fouten.append("local-hour check cannot tell the old UTC-hour behaviour apart")
     if verschil > 0.02:
         fouten.append(f"core differs from the suite by {verschil:.3f} C")
     # 2. night rule (version 1.9.1): under nacht='kust_uit' every THALASSA coast station (sea within

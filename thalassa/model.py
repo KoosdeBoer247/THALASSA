@@ -19,6 +19,10 @@ klimaatzone"):
            the station's own daily land maximum) | 'hard' (24 C switch, the
            version before 27 November 2026)
   geen     True: no correction at all (K)
+Hour of day (version 1.10, suite commit e9bcdf2): f_land and the day of the day
+maximum and day mean use the hour of the Dutch fit at the same local time,
+shift = round((lon - 5) / 15) whole hours (the suite's uur_verschuiving); 0 in
+the Netherlands. Until version 1.9.2 the UTC hour was used everywhere.
   meren    True: geometry with large lakes as water
 """
 from __future__ import annotations
@@ -136,7 +140,9 @@ def correctie(ek, st: Station, k: Keuze = Keuze(), meren_obj=None, delen=False):
         if not eil["eiland"]:
             return (nul, pd.DataFrame(index=x.index)) if delen else nul
         TL = T_cel.copy()
-    datum = x.index.date
+    sv = ek.uur_verschuiving(st.lon)        # suite commit e9bcdf2 or later (suite/BRON.md)
+    lokaal = x.index + pd.Timedelta(hours=sv)
+    datum = lokaal.date
     dagmax = TL.groupby(datum).transform("max")
     if k.drempel == "hard":
         gd = (dagmax >= S["hot_day_T_land_max_C"]).astype(float).to_numpy()
@@ -154,7 +160,7 @@ def correctie(ek, st: Station, k: Keuze = Keuze(), meren_obj=None, delen=False):
     helder = helder.fillna(helder.mean()).to_numpy()
     lw = np.log1p(x.wind10.fillna(x.wind10.mean())).to_numpy()
     zon = x.ghi.fillna(0).clip(lower=0).to_numpy()
-    f = ek.f_land(x.index.hour.to_numpy(), helder, lw, tlev, e_land)
+    f = ek.f_land(lokaal.hour.to_numpy(), helder, lw, tlev, e_land)
     if k.f_modus == "uit":
         f = np.zeros(len(x))
     elif isinstance(k.f_modus, (int, float)) and not isinstance(k.f_modus, bool):

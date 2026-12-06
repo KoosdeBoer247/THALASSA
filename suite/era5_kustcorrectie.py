@@ -31,6 +31,11 @@ The model (frozen on 2026-11-19, see era5_kustcorrectie_params.json):
           inland stations: per UTC hour a linear regression on clearness
           (1 - cloud/100), ln(1 + wind10), the heat of the day and its square,
           clearness x heat, and the deviation of T_land from its UTC-day mean.
+          [2026-12-06] The coefficients were fitted in the Netherlands, where
+          the UTC hour is close to local solar time. Elsewhere the hour (and
+          the day used for day maximum and day mean) is shifted by whole hours
+          to the same local time: shift = round((lon - 5) / 15). Between 2.5 W
+          and 12.5 E the shift is 0, so the Netherlands are unchanged.
           Applied by day (GHI > 10 W/m2) everywhere; at night only at inland
           sites (at least 90% land in the 0.1-degree cell). At the coast the
           night wind is often a land breeze and the inland night correction
@@ -346,8 +351,23 @@ def w_van_F(F: np.ndarray) -> np.ndarray:
     return w["wmax"] * (1 - np.exp(-np.asarray(F, dtype=float) / w["L_km"]))
 
 
+# [2026-12-06] Reference meridian of the f_land fit (Dutch inland stations).
+F_LAND_REF_LON = 5.0
+
+
+def uur_verschuiving(lon: Optional[float]) -> int:
+    """Whole hours to add to UTC so that the hour of day matches the Dutch fit:
+    round((lon - 5) / 15), in -12..12. 0 for lon None and between 2.5 W and
+    12.5 E (all of the Netherlands). [2026-12-06]"""
+    if lon is None or not np.isfinite(lon):
+        return 0
+    d = ((float(lon) - F_LAND_REF_LON + 180.0) % 360.0) - 180.0
+    return int(np.round(d / 15.0))
+
+
 def f_land(uur: np.ndarray, helder, lw, tlev, e_land) -> np.ndarray:
-    """Standard correction of the land reference per UTC hour (D = 0)."""
+    """Standard correction of the land reference per hour of the Dutch fit
+    (UTC hour in the Netherlands; elsewhere shifted, see uur_verschuiving)."""
     X = np.c_[np.ones(len(uur)), helder, lw, tlev, tlev ** 2, helder * tlev,
               np.zeros(len(uur)), np.zeros(len(uur)), e_land, np.zeros(len(uur))]
     f = np.zeros(len(uur))
@@ -368,13 +388,18 @@ def ramp_gewicht(dagmax):
 
 def correctie(T_cel: pd.Series, T_land: Optional[pd.Series], ghi: pd.Series,
               bewolking: pd.Series, wind10: pd.Series, windrichting: pd.Series,
-              tabel_F: np.ndarray, kust: bool, eiland: dict) -> pd.DataFrame:
+              tabel_F: np.ndarray, kust: bool, eiland: dict,
+              lon: Optional[float] = None) -> pd.DataFrame:
     """The frozen model on UTC-indexed hourly series. Returns per hour the
     correction in C (0 where not applied) and why. All series in C, W/m2, %,
     m/s and degrees, on the same UTC index as T_cel.
 
     T_land None: no land cell within 30 km. Then only an island gets a
-    correction (T_land = T_cel), as in the fit; other sites get none."""
+    correction (T_land = T_cel), as in the fit; other sites get none.
+
+    lon: longitude of the site [2026-12-06]. The hour of f_land and the day of
+    the day maximum and day mean are taken at the same local time as in the
+    Dutch fit (uur_verschuiving). None: no shift (as before 2026-12-06)."""
     idx = T_cel.index
     uit = pd.DataFrame(index=idx)
     uit["correctie"] = 0.0
@@ -385,7 +410,9 @@ def correctie(T_cel: pd.Series, T_land: Optional[pd.Series], ghi: pd.Series,
             return uit
         T_land = T_cel.copy()
     T_land = T_land.reindex(idx)
-    datum = idx.date
+    sv = uur_verschuiving(lon)
+    lokaal = idx + pd.Timedelta(hours=sv)
+    datum = lokaal.date
     dagmax = T_land.groupby(datum).transform("max")
     # [2026-11-27] Gradual transition instead of a hard switch at 24 C: the
     # correction is multiplied by a day weight that rises linearly from 0 at a
@@ -402,7 +429,7 @@ def correctie(T_cel: pd.Series, T_land: Optional[pd.Series], ghi: pd.Series,
     # not extrapolated to cooler days.
     tlev = (dagmax - S["hot_day_T_land_max_C"]).clip(0.0, S["tlev_clip_C"]).to_numpy()
     zon = ghi.reindex(idx).fillna(0.0).clip(lower=0).to_numpy()
-    uur = idx.hour.to_numpy()
+    uur = lokaal.hour.to_numpy()
 
     f = f_land(uur, helder, lw, tlev, e_land)
     dag = zon > S["day_ghi_Wm2"]
@@ -458,16 +485,16 @@ def corrigeer_dataframe(df: pd.DataFrame, lat: float, lon: float,
         eil = eiland_info(lat, lon)
         tabel = land_tabel(lat, lon)
 
-        # Work on the full UTC range of the fetched land data, so that the day
-        # maximum and day mean of T_land use whole UTC days, also at the ends of
-        # the period. Hours outside the frame have no T_cel and stay uncorrected.
+        # Work on the full UTC range of the fetched land data (one extra UTC day
+        # on each side), so that the day maximum and day mean of T_land use whole
+        # days, also at the ends of the period and after the local-hour shift. Hours outside the frame have no T_cel and stay uncorrected.
         vol = T_land.index if T_land is not None else uidx
 
         def ser(kol):
             return pd.Series(df[kol].to_numpy(dtype=float), index=uidx).reindex(vol)
 
         res = correctie(ser("T_air_rural"), T_land, ser("solar_radiation"), ser("cloud_cover"),
-                        ser("wind_10m"), dd.reindex(vol), tabel, kust, eil)
+                        ser("wind_10m"), dd.reindex(vol), tabel, kust, eil, lon=lon)
         corr = res["correctie"].reindex(uidx).fillna(0.0).to_numpy()
         reden = res["reden"].reindex(uidx).fillna("input missing").to_numpy()
         if overslaan is not None:

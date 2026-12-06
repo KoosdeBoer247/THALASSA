@@ -40,7 +40,7 @@ Python 3.10+, `numpy`, `pandas`, `scipy`, `matplotlib`, `global-land-mask`,
 
 Everything else is included:
 - `suite/`: the three files THALASSA needs from the Thermopoulos suite
-  (`era5_kustcorrectie.py` and its parameter file, commit 4c03733, unchanged;
+  (`era5_kustcorrectie.py` from commit e9bcdf2 with f_land at local hour, its parameter file, unchanged;
   origin and checksums in `suite/BRON.md`);
 - `data/koppen_geiger_0p1.tif`: the Köppen–Geiger map of Beck et al. (2023),
   1991–2020, 0.1° (from gloh2o.org/koppen, CC BY 4.0).

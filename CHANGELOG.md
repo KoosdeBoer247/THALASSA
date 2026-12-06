@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.10 – 6 December 2026
+- The suite applied the f_land coefficients (fitted per UTC hour in the Netherlands) per UTC hour everywhere, so far
+  from the Netherlands the Dutch night coefficients were used in the afternoon. Found by an independent review;
+  corrected in Thermopoulos (commit e9bcdf2): hour of f_land and day of the T_land day maximum and day mean shifted by
+  round((lon − 5)/15) whole hours, 0 in the Netherlands. `suite/era5_kustcorrectie.py` replaced by that version
+  (`suite/BRON.md`); parameter file unchanged.
+- `thalassa/model.py`: the same local-hour shift (via the suite's `uur_verschuiving`).
+- `tests/test_thalassa.py`: the core equals the corrected suite at a station with a shift of +11 h (whole local
+  days), and the old UTC-hour behaviour differs there (3.1 °C in the test).
+- `thalassa/rapport.py`: Methods explains the hour of day.
+- `ANALYSIS_PLAN.md` section 5b point 5. Run again: `03_toets.py`, `04_diagnose.py`, `05_fit.py`, `06_meren.py`,
+  `08_rapport.py` (and `11_indices.py` if wanted). Steps 1, 2, 7 and 10 keep their results.
+
 ## 1.9.2 – 6 December 2026
 - `thalassa/rapport.py`: explains the two meanings of "night" (night rule: no sun, at most 10 W/m²; measure: 0–5 h
   solar time, which above about 50° latitude includes a few sunny summer hours) in Methods, Limitations, the
