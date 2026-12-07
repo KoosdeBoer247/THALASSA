@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.16 – 7 December 2026
+- Author's idea: make the correction depend on the sun being up or down. Fixed as `ANALYSIS_PLAN.md` section 6d
+  before any run: (1) f_land on the sun phase instead of the clock (share of day or night elapsed, mapped onto the
+  Dutch reference day), (2) a day factor and a night factor per zone. Includes the rules of the later independent
+  test.
+- `thalassa/model.py`: `Keuze(fase='zon')`, `Keuze(nacht_factor=n)`, `zon_uur_nl`, `f_land_zon`. Defaults unchanged.
+- New `12_zonnefase.py` (exploratory; changes no decision): B (now in the suite), Z1 (B on the sun phase), Z2 (sun
+  phase with day and night factor fitted on the fit stations), judged on the test stations and inland controls.
+- New `tests/test_zonnefase.py`; `tests/test_thalassa.py` checks night factor 0 = `overal_uit` and 1 = suite.
+- Run: `12_zonnefase.py` (uses the data on disk; no download).
+
 ## 1.15 – 7 December 2026
 - What goes into the suite is decided on the warmest day (author's decision; `ANALYSIS_PLAN.md` section 5b point 9):
   HESTIA is a heat-warning model. The plan's decision rule is applied against the current suite on the test stations:

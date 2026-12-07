@@ -110,3 +110,5 @@ wind10, windrichting and every land cell `T_land_<lat>_<lon>`) and
 NOAA ISD (public), KNMI daily data (open data), Open-Meteo (CC BY 4.0, ERA5 by
 ECMWF/Copernicus), Natural Earth (public domain), Köppen–Geiger map of Beck et al.
 (2023, CC BY 4.0).
+
+`12_zonnefase.py` (exploratory, version 1.16): sun phase and day/night factors per zone; see ANALYSIS_PLAN section 6d. Changes no decision.

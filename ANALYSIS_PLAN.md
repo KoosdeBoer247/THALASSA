@@ -329,6 +329,40 @@ with that MRT and the wind at 10 m. Global radiation and cloud come from ERA5 fo
 no radiation), so these sun indices show how the errors in temperature, dew point and wind work out in the sun through
 globe and MRT; the error in the ERA5 radiation itself is not measured. Measures, variants, days and reading as above.
 
+## 6d. Sun phase and day/night factors (version 1.16, 7 December 2026; fixed before the exploratory run and before the independent test)
+
+Author's idea (7 December 2026): make the correction depend on whether the sun is up or down, in two parts.
+
+**Model.** (1) *Sun phase.* The hourly correction of the land reference, f_land, has one coefficient set per hour,
+fitted per UTC hour on Dutch inland stations in May–September 2018–2022. Up to version 1.15 the hour is the local
+clock hour (UTC + round((lon − 5)/15)). In the sun-phase variant the hour is the Dutch hour with the same sun phase:
+by day the share of the day elapsed since sunrise, at night the share of the night elapsed since sunset, mapped onto
+the Dutch reference day (52.1° N, 5° E, mean half day of May–September, 7.6 h; Dutch solar noon 11.67 UTC); f_land
+is interpolated linearly between the two neighbouring hours. Sunrise and sunset per day and place from the NOAA
+approximation (sun at −0.833°). Where the sun does not rise or set the clock hour is kept. Code:
+`model.zon_uur_nl`, `model.f_land_zon`, `Keuze(fase='zon')`. (2) *Day and night factor per zone.* The day factor
+is the offset of f_land (as candidate V4, grid `fit.delta_f_land_grid`, −3 to 3 °C in steps of 0.25). The night
+factor n is the share of the correction kept at night (sun at most 10 W/m²), grid `nacht_factor_raster`
+(0, 0.25, 0.5, 0.75, 1); n = 0 equals `nacht='overal_uit'`, n = 1 the suite (checked in the fake-world test).
+Code: `Keuze(nacht_factor=n)`. The defaults (`fase='klok'`, no night factor) leave every earlier result unchanged.
+
+**Variants per zone.** B = what goes into the suite now (version 1.15). Z1 = B with the sun phase, same factors.
+Z2 = sun phase with day factor and night factor fitted on the fit stations: the day factor with the lowest mean
+|TXx| whose daily-maximum MAE is not larger than that of B on the fit stations (none: B's day factor); then the
+night factor with the lowest night MAE (0–5 h solar time) at that day factor.
+
+**Exploratory run (now, `12_zonnefase.py`).** On the stations of the current run. This is not an independent test:
+the test stations have been looked at in earlier rounds. It changes no decision and no parameter file; it only
+shows whether the difference is large enough to test further.
+
+**Independent test (later, fixed now).** On stations not used by THALASSA so far (the data of Lewis et al. and
+DWD/DMI coastal stations), selected and split with the rules of section 3. Measures as section 4. Decision, per
+zone, in this order: (a) Z2 or Z1 replaces B only when its mean absolute TXx error is at least 0.3 °C smaller and
+its daily-maximum MAE not larger (the rule of section 5b point 9); (b) the night factor is kept only when the night
+MAE is at least 0.3 °C smaller than with B's night setting and the daily maximum does not change by more than
+0.05 °C; (c) the inland controls may not become more than 0.05 °C worse on the daily-maximum MAE. The Netherlands
+stay on the clock hour and the current suite in any case.
+
 ## 7. Frozen files (sha256, first 16 characters)
 
 | File | sha256 |
@@ -344,17 +378,19 @@ globe and MRT; the error in the ERA5 radiation itself is not measured. Measures,
 | `09_oude_data_omzetten.py` | e7e7bd6146f70ce0 |
 | `10_homogeniteit.py` | 43ce1ce89b4e7d1f (version 1.6.1; quality check, flags only) |
 | `11_indices.py` | c9f8e7089d66d77d (version 1.7; exploratory, section 6c) |
+| `12_zonnefase.py` | 6f2234e42febf13d (version 1.16; exploratory, section 6d) |
+| `tests/test_zonnefase.py` | b602649973499fb0 (version 1.16) |
 | `suite/era5_kustcorrectie.py` | f136a1f501818c4d (version 1.10, suite commit e9bcdf2; params unchanged) |
 | `suite/thermal_env.py` | 6bb9343bcc7d866e (version 1.7, unchanged copy, commit 4c03733) |
 | `tests/test_indices.py` | d2beb98051944fad (version 1.8; empty exclusion list for the fake world) |
-| `thalassa_config.json` | 7286ba493278bae0 (version 1.15; waarschuwing_txx_C) |
-| `tests/test_thalassa.py` | c9a46d0f05c1d75b (version 1.13; check of nacht='overal_uit') |
+| `thalassa_config.json` | 06de2dedd372fdc3 (version 1.16; nacht_factor_raster) |
+| `tests/test_thalassa.py` | 891fb0ec4cc1d396 (version 1.16; night factor check) |
 | `thalassa/__init__.py` | e3b0c44298fc1c14 |
 | `thalassa/config.py` | 026de5d175b979e2 (version 1.4) |
 | `thalassa/geo.py` | d232c3d4d6b4325d (version 1.4) |
 | `thalassa/kaarten.py` | 46db67c099e38fe4 (version 1.9; Köppen map with the stations) |
 | `thalassa/maten.py` | d1b0e08d50105a90 (version 1.3) |
-| `thalassa/model.py` | 970ed4c1915b8846 (version 1.13; nacht='overal_uit') |
+| `thalassa/model.py` | 6ab3ec09a48b25e1 (version 1.16; fase='zon', nacht_factor (defaults unchanged)) |
 | `thalassa/noaa.py` | 03df0b6cbb8a355b |
 | `thalassa/rapport.py` | 7705c7db0702e3d3 (version 1.15; absolute TXx tables, decision rule, warning) |
 | `thalassa/seizoen.py` | ccd95cc550d15de9 (version 1.3, new) |
@@ -439,3 +475,6 @@ only `08_rapport.py` needs to be run again.
 
 Note (version 1.15, 7 December 2026): what goes into the suite is decided on the warmest day, section 5b point 9.
 Fit and chosen forms unchanged. Steps 5 and 8 are run again.
+
+Note (version 1.16, 7 December 2026): section 6d fixed (sun phase and day/night factors) before the exploratory
+run of `12_zonnefase.py`. No earlier result changes; the defaults of the model are unchanged.

@@ -48,6 +48,8 @@ class Keuze:
     drempel: str = "suite"
     geen: bool = False
     meren: bool = False
+    fase: str = "klok"              # version 1.16 (exploratory, ANALYSIS_PLAN 6d): 'klok' | 'zon'
+    nacht_factor: float | None = None   # version 1.16: share of the correction kept at night (0..1)
 
     def label(self) -> str:
         if self.geen:
@@ -126,6 +128,61 @@ def kust_thalassa(st: Station, g: dict) -> bool:
     return bool(g["kust"]) or typ in ("kust", "eiland") or dicht
 
 
+# ---- sun phase (version 1.16, exploratory; ANALYSIS_PLAN section 6d) ---------------------------------
+NL_REF_LAT, NL_REF_LON = 52.1, 5.0          # reference of the Dutch f_land fit (inland stations)
+NL_REF_MAANDEN = (5, 9)                      # fit months May-September (suite parameter file)
+
+
+def _zon_dag(doy, lat):
+    """Equation of time (h) and half day length (h) per day of year, NOAA approximation,
+    sunrise/sunset at -0.833 degrees. Half day NaN where the sun does not rise or set."""
+    g = 2 * np.pi / 365.0 * (np.asarray(doy, float) - 1)
+    eot = 229.18 * (0.000075 + 0.001868 * np.cos(g) - 0.032077 * np.sin(g) - 0.014615 * np.cos(2 * g)
+                    - 0.040849 * np.sin(2 * g)) / 60.0
+    dec = (0.006918 - 0.399912 * np.cos(g) + 0.070257 * np.sin(g) - 0.006758 * np.cos(2 * g)
+           + 0.000907 * np.sin(2 * g) - 0.002697 * np.cos(3 * g) + 0.00148 * np.sin(3 * g))
+    phi = np.radians(lat)
+    cosh = (np.sin(np.radians(-0.833)) - np.sin(phi) * np.sin(dec)) / (np.cos(phi) * np.cos(dec))
+    half = np.where(np.abs(cosh) <= 1, np.degrees(np.arccos(np.clip(cosh, -1, 1))) / 15.0, np.nan)
+    return eot, half
+
+
+def _nl_half_dag():
+    """Mean half day length (h) at the Dutch reference over the fit months."""
+    doy = np.arange(1, 366)
+    maand = (pd.Timestamp("2021-01-01") + pd.to_timedelta(doy - 1, unit="D")).month
+    _, half = _zon_dag(doy, NL_REF_LAT)
+    sel = (maand >= NL_REF_MAANDEN[0]) & (maand <= NL_REF_MAANDEN[1])
+    return float(np.nanmean(half[sel]))
+
+
+def zon_uur_nl(index_utc, lat, lon):
+    """Dutch-equivalent UTC hour (float) for each UTC timestamp: the hour at which the Dutch reference
+    (52.1 N, 5 E, mean day of May-September) has the same sun phase. By day the phase is the share of
+    the day elapsed since sunrise, at night the share of the night elapsed since sunset. NaN where the
+    sun does not rise or set (polar day or night)."""
+    idx = pd.DatetimeIndex(index_utc)
+    utc = idx.hour + idx.minute / 60.0
+    eot, half = _zon_dag(idx.dayofyear, lat)
+    tau = np.mod(utc + lon / 15.0 + eot, 24.0)           # local apparent solar time
+    hn = _nl_half_dag()
+    noon_nl = 12.0 - NL_REF_LON / 15.0                    # Dutch solar noon in UTC (mean)
+    dag = np.abs(tau - 12.0) < half
+    phi_d = (tau - (12.0 - half)) / (2 * half)
+    phi_n = np.mod(tau - (12.0 + half), 24.0) / (24.0 - 2 * half)
+    h = np.where(dag, noon_nl - hn + phi_d * 2 * hn, noon_nl + hn + phi_n * (24.0 - 2 * hn))
+    return np.where(np.isfinite(half), np.mod(h, 24.0), np.nan)
+
+
+def f_land_zon(ek, uur_f, helder, lw, tlev, e_land):
+    """f_land at a fractional Dutch hour: linear interpolation between the coefficients of the two
+    neighbouring hours."""
+    h0 = np.floor(uur_f).astype(int) % 24
+    h1 = (h0 + 1) % 24
+    a = uur_f - np.floor(uur_f)
+    return (1 - a) * ek.f_land(h0, helder, lw, tlev, e_land) + a * ek.f_land(h1, helder, lw, tlev, e_land)
+
+
 def correctie(ek, st: Station, k: Keuze = Keuze(), meren_obj=None, delen=False):
     """Hourly correction (C) for station st with design choice k. With
     delen=True also returns a DataFrame with landterm, eilandterm, T_land,
@@ -164,6 +221,12 @@ def correctie(ek, st: Station, k: Keuze = Keuze(), meren_obj=None, delen=False):
     lw = np.log1p(x.wind10.fillna(x.wind10.mean())).to_numpy()
     zon = x.ghi.fillna(0).clip(lower=0).to_numpy()
     f = ek.f_land(lokaal.hour.to_numpy(), helder, lw, tlev, e_land)
+    if k.fase == "zon":
+        uz = zon_uur_nl(x.index, st.lat, st.lon)
+        ok_z = np.isfinite(uz)
+        if ok_z.any():
+            fz = f_land_zon(ek, np.where(ok_z, uz, 0.0), helder, lw, tlev, e_land)
+            f = np.where(ok_z, fz, f)                     # polar day/night: clock hour as before
     if k.f_modus == "uit":
         f = np.zeros(len(x))
     elif isinstance(k.f_modus, (int, float)) and not isinstance(k.f_modus, bool):
@@ -184,6 +247,11 @@ def correctie(ek, st: Station, k: Keuze = Keuze(), meren_obj=None, delen=False):
         corr = np.where(dag, corr, 0.0)
         land = np.where(dag, land, 0.0)
         eilt = np.where(dag, eilt, 0.0)
+    if k.nacht_factor is not None:
+        n = float(k.nacht_factor)
+        corr = np.where(dag, corr, n * corr)
+        land = np.where(dag, land, n * land)
+        eilt = np.where(dag, eilt, n * eilt)
     ok = (gd > 0) & np.isfinite(corr)
     corr = np.where(ok, corr, 0.0)
     s = pd.Series(corr, index=x.index)

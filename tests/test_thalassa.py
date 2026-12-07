@@ -245,6 +245,20 @@ def main():
     print(f"CHECK night off everywhere (1.13): {'OK' if not fout_b else ', '.join(fout_b)}; "
           f"equal to kust_uit at {gelijk} coast stations")
     fouten += fout_b
+    # 2c. version 1.16: night factor 0 equals 'overal_uit', night factor 1 equals no factor; default unchanged
+    fout_c = []
+    for _, rr in st.head(6).iterrows():
+        sx = model.laad_station(werk / "stations", rr)
+        if sx is None:
+            continue
+        a0 = model.correctie(ek, sx, model.Keuze(nacht_factor=0.0, f_modus=1.0)).to_numpy()
+        b0 = model.correctie(ek, sx, model.Keuze(nacht="overal_uit", f_modus=1.0)).to_numpy()
+        a1 = model.correctie(ek, sx, model.Keuze(nacht_factor=1.0)).to_numpy()
+        b1 = model.correctie(ek, sx, model.Keuze()).to_numpy()
+        if np.nanmax(np.abs(a0 - b0), initial=0) > 1e-12 or np.nanmax(np.abs(a1 - b1), initial=0) > 1e-12:
+            fout_c.append(sx.icao)
+    print(f"CHECK night factor 0/1 (1.16): {'OK' if not fout_c else ', '.join(fout_c)}")
+    fouten += [f"night factor check failed at {i}" for i in fout_c]
     if nacht_fout:
         fouten.append("night correction left on at coast stations: " + ", ".join(nacht_fout))
     for s in ("03_toets.py", "04_diagnose.py", "05_fit.py", "06_meren.py", "07_knmi.py"):
