@@ -299,11 +299,28 @@ def maak(werk: Path, taal: str, uit: Path):
                   f"Per zone {CONFIG['doel_per_zone']} stations, spread over the world as far as possible (each time the station "
                   f"farthest from those already chosen, at most {CONFIG['max_per_regioblok']} per {CONFIG['regioblok_graden']}° "
                   "block), only when the hourly data are complete enough."),
-                L("Fit- en toetsstations: hele regioblokken gaan naar de fit- of de toetsgroep, zodat toetsstations niet naast "
-                  "fitstations liggen.",
-                  "Fit and test stations: whole region blocks go to the fit or the test group, so test stations do not lie next "
-                  "to fit stations.")):
+                L("Fit- en toetsstations: de nieuwe kuststations gaan per heel regioblok naar de fit- of de toetsgroep. De vaste "
+                  "stations uit stap 1 zijn altijd fitstations, ongeacht hun blok; daardoor kan een toetsstation in hetzelfde "
+                  "blok liggen als een vast fitstation (zie hieronder).",
+                  "Fit and test stations: the new coastal stations go to the fit or the test group by whole region block. The "
+                  "fixed stations of step 1 are always fit stations, whatever their block; a test station can therefore lie in "
+                  "the same block as a fixed fit station (see below).")):
         punt(zin)
+    if b.stations is not None and {"blok", "rol", "zone"} <= set(b.stations.columns):
+        # version 1.17 (independent review): say where fit and test share a region block within a zone
+        s0 = b.stations.assign(rk=b.stations.rol.astype(str).str.split(" ").str[0])
+        s0 = s0[s0.rk.isin(["fit", "toets"])]
+        gedeeld = [(zn, bl) for (zn, bl), g in s0.groupby(["zone", "blok"]) if g.rk.nunique() > 1]
+        if gedeeld:
+            p(L("Zones waar fit- en toetsstations in hetzelfde regioblok liggen: "
+                + "; ".join(f"{z(zn, taal)} (blok {bl})" for zn, bl in gedeeld)
+                + ". Daar is de toets minder onafhankelijk dan bedoeld.",
+                "Zones where fit and test stations share a region block: "
+                + "; ".join(f"{z(zn, taal)} (block {bl})" for zn, bl in gedeeld)
+                + ". There the test is less independent than intended."), cursief=True)
+        else:
+            p(L("In geen enkele zone liggen fit- en toetsstations in hetzelfde regioblok.",
+                "In no zone do fit and test stations share a region block."), cursief=True)
     if b.stations is not None:
         s = b.stations.copy()
         s["rol_k"] = s.rol.astype(str).str.split(" ").str[0]
@@ -565,10 +582,53 @@ def maak(werk: Path, taal: str, uit: Path):
                L("Waarschuwing", "Warning")], rij_b,
               groepen=[("", 2), (L("Gekozen vorm tegen de suite", "Chosen form against the suite"), 3), ("", 1), ("", 1), ("", 1)],
               breedtes=[2.1, 3.4, 1.7, 1.5, 1.5, 1.8, 2.7, 1.6])
-        p(L("Alle getallen voor de toetsstations, die niet meetelden bij de keuze. 'Geen correctie' is gelijk aan ERA5 "
-            "zonder correctie; daar zegt de vergelijking met de suite het meest.",
-            "All numbers for the test stations, which played no part in the choice. 'No correction' equals uncorrected "
-            "ERA5; there the comparison with the suite says most."), cursief=True)
+        p(L("Alle getallen voor de toetsstations. Die stations telden niet mee bij het fitten van de vormen, maar de "
+            "besluitregels van het analyseplan §5b (punten 1, 6, 7, 8 en 9) zijn gekozen toen hun uitkomsten al bekend "
+            "waren. De toetsstations zijn daardoor niet meer onafhankelijk; een controle met andere stations (§6d) is "
+            "nodig voordat de keuzes als getoetst gelden. 'Geen correctie' is gelijk aan ERA5 zonder correctie.",
+            "All numbers for the test stations. These stations played no part in fitting the forms, but the decision "
+            "rules of analysis plan §5b (points 1, 6, 7, 8 and 9) were chosen when their results were already known. "
+            "The test stations are therefore no longer independent; a check with other stations (§6d) is needed before "
+            "the choices count as tested. 'No correction' equals uncorrected ERA5."), cursief=True)
+        # version 1.17 (independent review of 7 December 2026): the form that actually goes into the suite, the
+        # station-level uncertainty, and the plan's own section-5 verdict of the current suite against raw ERA5
+        rij_c = []
+        for zone, u in b.factoren["zones"].items():
+            o = u.get("onzekerheid") or {}
+            og = o.get("gekozen") or {}
+            ci = og.get("ci95") or [None, None]
+            vt_ = {"werkt": L("werkt", "works"), "werkt niet": L("werkt niet", "does not work"),
+                   "onbeslist": L("onbeslist", "undecided")}
+            rij_c.append([z(zone, taal), str(u.get("ingevoerde_variant", "–")),
+                          g2(u.get("abs_txx_toets_ingevoerd")),
+                          g2((u.get("toets_ingevoerd") or {}).get("dagmax_mae")),
+                          (f"{og['verschil_txx']:+.2f}".replace(".", "," if taal == "nl" else ".")
+                           if og.get("verschil_txx") is not None else "–"),
+                          (f"{ci[0]:+.2f} .. {ci[1]:+.2f}".replace(".", "," if taal == "nl" else ".")
+                           if ci[0] is not None and ci[0] == ci[0] else "–"),
+                          g2(og.get("kleinst_aantoonbaar")),
+                          ", ".join(o.get("loo_wisselt") or []) or "–",
+                          vt_.get(u.get("oordeel_suite_fase4"), "–")])
+        if any(r[1] != "–" for r in rij_c):
+            p(L("Ingevoerde vorm en onzekerheid (versie 1.17):", "Deployed form and uncertainty (version 1.17):"))
+            tabel([L("Zone", "Zone"), L("Ingevoerd", "Deployed"), "|TXx|", "MAE",
+                   L("gekozen − suite", "chosen − suite"), L("95%-interval", "95% interval"),
+                   L("kleinst aantoonbaar", "smallest detectable"), L("besluit wisselt zonder", "decision changes without"),
+                   L("suite tegen ruw (§5)", "suite vs raw (§5)")], rij_c,
+                  groepen=[("", 2), (L("Ingevoerde vorm", "Deployed form"), 2),
+                           (L("|TXx| per station, gekozen vorm tegen suite", "|TXx| per station, chosen form vs suite"), 3),
+                           ("", 1), ("", 1)],
+                  breedtes=[2.1, 1.6, 1.1, 1.1, 1.5, 2.2, 1.5, 2.6, 1.8])
+            p(L("Ingevoerd: de vorm die in de suite komt; 'suite_dag' is de huidige suite overdag zonder correctie 's nachts, "
+                "die buiten Gematigd wordt ingevoerd en tot versie 1.16 niet als zodanig was doorgerekend. Het interval is een "
+                "bootstrap over de toetsstations; 'kleinst aantoonbaar' is het verschil dat met dit aantal stations met 80 % "
+                "kans wordt gevonden (tweezijdig 5 %). 'Suite tegen ruw (§5)' is het oordeel van de oorspronkelijke "
+                "beslisregel van §5 over de huidige suite tegen ERA5 zonder correctie.",
+                "Deployed: the form that goes into the suite; 'suite_dag' is the current suite by day without correction at "
+                "night, deployed outside the temperate zone and not evaluated as such up to version 1.16. The interval is a "
+                "bootstrap over the test stations; 'smallest detectable' is the difference these stations find with 80 % "
+                "power (two-sided 5 %). 'Suite vs raw (§5)' is the verdict of the original decision rule of §5 on the "
+                "current suite against uncorrected ERA5."), cursief=True)
         for zone, u in b.factoren["zones"].items():
             if u.get("controle_ok") is False:
                 punt(L(f"{zone}: de gekozen vorm maakt de binnenlandcontroles meer dan 0,05 °C slechter dan de suite "

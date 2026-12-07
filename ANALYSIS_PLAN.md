@@ -1,6 +1,9 @@
 # THALASSA analysis plan
 
-Status: **frozen on 29 November 2026, before any new data was fetched.**
+Status: **frozen on 29 November 2026, before any new data was fetched; amended since.** Sections 1–5 are the
+frozen plan. Every later change is recorded in section 5b (points 1–10) and 6d with its date and with whether it
+was made before or after results were known; most were made after. "Frozen" in this document refers to the
+version of 29 November 2026 only.
 Author: Koos de Boer. This plan extends the earlier plans ("Analyseplan:
 ERA5-kustcorrectie buiten de gematigde zone" and "Ontwerp ERA5-kustcorrectie
 per klimaatzone"); the step-1 test fixed there stays valid and is run unchanged.
@@ -162,8 +165,14 @@ results.
    absolute TXx error per test station (from Appendix A of the 1.14 report; without sign, so that too warm and too
    cool stations do not cancel) showed that those rules made the warmest day worse in two zones: Mediterraan 1.19 °C
    with the suite against 2.62 without correction (5 of 8 test stations more than 2 °C too cool without correction,
-   none with the suite), Droog 1.19 against 2.00. Points 6 and 7 are replaced by the decision rule of section 5 of
-   this plan (fixed before the data were fetched), applied against the current suite on the test stations: an option
+   none with the suite), Droog 1.19 against 2.00. Points 6 and 7 are replaced by a new rule that borrows the
+   threshold and the two measures of the decision rule of section 5 but is **not** that rule [wording corrected in
+   version 1.17 after an independent review; until then this point called it "the decision rule of section 5 of this
+   plan (fixed before the data were fetched)", which was wrong]. It differs from section 5 in three ways: it judges
+   against the current suite instead of uncorrected ERA5; it uses the mean over stations of the absolute TXx error
+   instead of the absolute value of the mean TXx error; and it has no "does not work" branch. Under the rule of
+   section 5 itself the current suite "does not work" against uncorrected ERA5 in Droog and Mediterraan on the
+   daily-maximum MAE, yet it is kept there because it is clearly better on the warmest day. The new rule: an option
    (the chosen form or no correction) replaces the suite only when its mean absolute TXx error is at least
    `beslis_drempel_C` (0.3 °C) smaller and its daily-maximum MAE is not larger; the chosen form must also pass the
    inland controls; if both options qualify, the lower absolute TXx error wins. Zones whose best mean absolute TXx
@@ -176,6 +185,28 @@ results.
    better on the warmest day and not worse on the daily maximum. `05_fit.py` writes `abs_txx_toets`,
    `gekozen_txx_beter`, `gekozen_mae_niet_slechter`, `ongecorrigeerd_txx_beter`, `waarschuwing`, `in_suite_vorm` and
    `in_suite` per zone.
+10. **Honest limits of the test, and what was added (version 1.17, 7 December 2026).** An independent review (a
+   separate agent that had not seen the project) found, and the author accepted (points (b) to (d) were computed by
+   the reviewer from the 1.14 results; the 1.17 run of `05_fit.py` and the report print them from the data): (a) the test stations were used to
+   choose the decision rules of points 1, 6, 7, 8 and 9, so they are no longer an independent test of the choices;
+   the report said they "played no part in the choice", which is no longer true and has been corrected; (b) with
+   8–9 test stations per zone the smallest difference that can be detected is about 1 °C, against a threshold of
+   0.3 °C, so most zone decisions are not statistically secure, and the Koude kust choice changes when one of three
+   stations is left out; (c) the deployed form "current suite by day, no correction at night" (Subtropen,
+   Mediterraan, Droog) was never evaluated as such: at 7 of 26 test stations the suite's own coast flag says inland,
+   so the suite kept its night term there in the test; (d) in Koude kust and Subtropen a test station lies in the
+   same region block as a fixed fit station from step 1 (the fixed stations are always fit stations, whatever their
+   block; section 3's "whole region blocks" applies to the new stations only); (e) in the suite the tropical offset
+   was applied at every tropical site, also far inland, while THALASSA tested it at coastal stations and one inland
+   control 17 km from the sea. Changes, none of which alters a decision: `05_fit.py` now also evaluates the
+   deployed form `suite_dag` on the test stations and reports its numbers as those of the deployed form; it reports
+   per zone the paired difference of |TXx| per station (chosen form or no correction minus the suite) with a
+   bootstrap 95 % interval, the smallest detectable difference (80 % power, two-sided 5 %), the stations whose
+   removal changes the decision, and the section-5 verdict of the current suite against uncorrected ERA5; the
+   adoption rule moved into `thalassa/besluit.py` with a unit test (`tests/test_besluit.py`); the report states where
+   fit and test share a region block; and the suite limits the tropical terms to sites with sea within 10 km
+   (Thermopoulos, `era5_zoneregels.json`). The zone rules count as hypotheses until the independent test of
+   section 6d.
 
 ## 6. Not part of this plan
 
@@ -371,7 +402,7 @@ stay on the clock hour and the current suite in any case.
 | `02_ophalen.py` | d9d5e768913626e6 (version 1.3) |
 | `03_toets.py` | f663732054999e01 (version 1.4) |
 | `04_diagnose.py` | 7c6e7dfd4222602c (version 1.4) |
-| `05_fit.py` | 589fbf98aa11675d (version 1.15; the warmest day decides, section 5b point 9) |
+| `05_fit.py` | c42e0a2f8a1689d9 (version 1.17; deployed form, uncertainty, rule in thalassa/besluit.py) |
 | `06_meren.py` | c920bfda4ddde461 |
 | `07_knmi.py` | 9b990efad54bb310 (version 1.9; at least 15 summers per period, homogenised series marked) |
 | `08_rapport.py` | 80f635e265cd1020 |
@@ -392,7 +423,9 @@ stay on the clock hour and the current suite in any case.
 | `thalassa/maten.py` | d1b0e08d50105a90 (version 1.3) |
 | `thalassa/model.py` | 6ab3ec09a48b25e1 (version 1.16; fase='zon', nacht_factor (defaults unchanged)) |
 | `thalassa/noaa.py` | 03df0b6cbb8a355b |
-| `thalassa/rapport.py` | 7705c7db0702e3d3 (version 1.15; absolute TXx tables, decision rule, warning) |
+| `thalassa/rapport.py` | b224ea1da0ad4fcd (version 1.17; corrected test-station sentence, uncertainty table, region blocks) |
+| `thalassa/besluit.py` | e58843a3ff3b1dd2 (version 1.17, new; adoption rule unchanged) |
+| `tests/test_besluit.py` | 136ea48acda9b0e4 (version 1.17, new) |
 | `thalassa/seizoen.py` | ccd95cc550d15de9 (version 1.3, new) |
 | `tests/test_uitsluiten.py` | 649d54897b718c4f (version 1.8, new) |
 | `thalassa/werk.py` | cf201bcac3543d23 (version 1.8; leaves the dropped stations out) |

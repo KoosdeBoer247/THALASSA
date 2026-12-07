@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.17 – 7 December 2026
+- After an independent review (a separate agent that had not seen the project). No decision changes.
+- `ANALYSIS_PLAN.md`: section 5b point 9 no longer calls its rule "the decision rule of section 5, fixed before the
+  data": it borrows that rule's threshold and measures but judges against the current suite, uses the mean of |TXx|
+  per station and has no "does not work" branch. New point 10 records the limits found (test stations used up by the
+  later rules, low power, the deployed "suite by day, night off" never evaluated, fit and test sharing a region block
+  where fixed step-1 stations lie, the tropical offset applied far inland in the suite). Status line: "frozen"
+  refers to the version of 29 November only.
+- `05_fit.py`: evaluates the deployed form `suite_dag` (suite by day, no correction at night) on the test stations
+  and reports the numbers of the form that actually goes into the suite (`ingevoerde_variant`,
+  `abs_txx_toets_ingevoerd`, `toets_ingevoerd`); per zone the paired |TXx| difference per station with a bootstrap
+  95 % interval, the smallest detectable difference and the stations whose removal changes the decision
+  (`onzekerheid`, also as columns in `fit_per_zone.csv`); the section-5 verdict of the current suite against raw ERA5
+  (`oordeel_suite_fase4`).
+- New `thalassa/besluit.py` (the adoption rule, unchanged, moved out of `05_fit.main()`) and `tests/test_besluit.py`.
+- Report: the sentence that the test stations "played no part in the choice" is corrected; new table "Deployed form
+  and uncertainty"; the statement on region blocks now says where fit and test share a block, from the station list.
+- Run: `05_fit.py` and `08_rapport.py` (uses the data on disk; no download).
+
 ## 1.16 – 7 December 2026
 - Author's idea: make the correction depend on the sun being up or down. Fixed as `ANALYSIS_PLAN.md` section 6d
   before any run: (1) f_land on the sun phase instead of the clock (share of day or night elapsed, mapped onto the

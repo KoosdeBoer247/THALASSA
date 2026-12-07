@@ -52,7 +52,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from thalassa import maten, model, werk as wk  # noqa: E402
+from thalassa import besluit, maten, model, werk as wk  # noqa: E402
 from thalassa.config import CONFIG, ROOT, laad_suite, werkmap  # noqa: E402
 
 RANG = {"V0": 0, "V3": 0, "V1": 1, "V2": 2, "V4": 3, "V5": 3, "V6": 4}
@@ -99,6 +99,38 @@ def gem(ek, stations, k):
     return pd.DataFrame([maten.maten(st, model.correctie(ek, st, k)) for st in stations]).mean().to_dict()
 
 
+def _onz_kolommen(o):
+    """Uncertainty columns for fit_per_zone.csv (version 1.17)."""
+    if not o:
+        return {}
+    uit = {"n_toets_onz": o.get("n_toets"), "loo_wisselt": "; ".join(o.get("loo_wisselt") or [])}
+    for opt in besluit.OPTIES:
+        if opt in o:
+            uit[f"d_txx_{opt}"] = o[opt]["verschil_txx"]
+            uit[f"d_txx_{opt}_ci_lo"], uit[f"d_txx_{opt}_ci_hi"] = o[opt]["ci95"]
+            uit[f"mdd_{opt}"] = o[opt]["kleinst_aantoonbaar"]
+    return uit
+
+
+def _onz_tekst(u):
+    o = u.get("onzekerheid")
+    if not o:
+        return ""
+    delen = []
+    for opt, naam in (("gekozen", "chosen"), ("ongecorrigeerd", "raw")):
+        if opt in o:
+            v = o[opt]
+            delen.append(f"{naam} - suite |TXx| {v['verschil_txx']:+.2f} C (95% CI {v['ci95'][0]:+.2f} .. "
+                         f"{v['ci95'][1]:+.2f}; detectable {v['kleinst_aantoonbaar']:.2f})")
+    t = "\n   uncertainty (n=" + str(o.get("n_toets")) + "): " + "; ".join(delen)
+    if o.get("loo_wisselt"):
+        t += "\n   decision changes when leaving out: " + ", ".join(o["loo_wisselt"])
+    if u.get("abs_txx_toets_ingevoerd") is not None:
+        t += (f"\n   deployed form ({u.get('ingevoerde_variant')}): |TXx| {u['abs_txx_toets_ingevoerd']:.2f}; "
+              f"section-5 verdict of the current suite against raw ERA5: {u.get('oordeel_suite_fase4')}")
+    return t
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--suite")
@@ -136,8 +168,15 @@ def main():
             uitslag.update(toets_ongecorrigeerd=r0, toets_suite=r1, toets_gekozen=r2,
                            oordeel_fase4=maten.beslis_fase4(r0, r2, CONFIG["beslis_drempel_C"]),
                            beter_dan_suite=bool(r2["dagmax_mae"] < r1["dagmax_mae"]))
+            # version 1.17: also the deployed form 'suite by day, no correction at night' (suite_dag), which
+            # goes into the suite outside the night-term zones but was never evaluated as such; and the plan's
+            # own section-5 verdict of the current suite against uncorrected ERA5 (independent review, 7-12-2026)
+            r1d = gem(ek, toets, model.Keuze(nacht="overal_uit"))
+            uitslag.update(toets_suite_dag=r1d, oordeel_suite_fase4=maten.beslis_fase4(r0, r1, CONFIG["beslis_drempel_C"]),
+                           oordeel_suite_dag_fase4=maten.beslis_fase4(r0, r1d, CONFIG["beslis_drempel_C"]))
             for st in toets:
-                for vn, kz in (("ongecorrigeerd", model.Keuze(geen=True)), ("suite", model.Keuze()), ("gekozen", k)):
+                for vn, kz in (("ongecorrigeerd", model.Keuze(geen=True)), ("suite", model.Keuze()), ("gekozen", k),
+                               ("suite_dag", model.Keuze(nacht="overal_uit"))):
                     per_st.append(dict(icao=st.icao, zone=zone, variant=vn, **maten.maten(st, model.correctie(ek, st, kz))))
         for st in [s for s in sts if s.zone == zone and s.info.get("type") in ("kust", "eiland", "landinwaarts")]:
             alle.append(dict(icao=st.icao, zone=zone, type=st.info.get("type"), rol=wk.rol(st), variant="gekozen",
@@ -162,31 +201,12 @@ def main():
             uitslag["abs_txx_toets"] = {"ongecorrigeerd": atx.get("ongecorrigeerd"), "suite": atx.get("suite"),
                                         "gekozen": atx.get("gekozen")}
             mae = {"ongecorrigeerd": r0["dagmax_mae"], "suite": r1["dagmax_mae"], "gekozen": r2["dagmax_mae"]}
-            kand = {}
-            for opt in ("gekozen", "ongecorrigeerd"):
-                beter_txx = atx[opt] <= atx["suite"] - drempel
-                mae_ok = mae[opt] <= mae["suite"]
-                ctrl_ok = (ok_ctrl is not False) if (opt == "gekozen" and not k.geen) else True
-                uitslag[f"{opt}_txx_beter"] = bool(beter_txx)
-                uitslag[f"{opt}_mae_niet_slechter"] = bool(mae_ok)
-                if beter_txx and mae_ok and ctrl_ok:
-                    kand[opt] = atx[opt]
-            if kand:
-                best = min(kand, key=kand.get)
-                uitslag["in_suite_vorm"] = "geen" if (best == "ongecorrigeerd" or k.geen) else "gekozen"
-            else:
-                uitslag["in_suite_vorm"] = "suite"
-            beste_atx = min(atx[o] for o in ("ongecorrigeerd", "suite", "gekozen"))
-            uitslag["waarschuwing"] = bool(beste_atx > CONFIG.get("waarschuwing_txx_C", 3.0))
-            reden = []
-            if uitslag["in_suite_vorm"] == "suite":
-                if not uitslag["gekozen_txx_beter"]:
-                    reden.append("chosen form not 0.3 C better than the suite on the warmest day")
-                elif not uitslag["gekozen_mae_niet_slechter"]:
-                    reden.append("chosen form worse than the suite on the daily-maximum MAE")
-                elif ok_ctrl is False:
-                    reden.append("inland controls fail")
-            uitslag["reden_niet_overnemen"] = "; ".join(reden)
+            uitslag.update(besluit.besluit(atx, mae, ok_ctrl, k.geen, drempel,
+                                           CONFIG.get("waarschuwing_txx_C", 3.0)))
+            uitslag["abs_txx_toets"]["suite_dag"] = atx.get("suite_dag")
+            uitslag["onzekerheid"] = besluit.onzekerheid(t[t.variant != "suite_dag"], t[t.variant != "suite_dag"],
+                                                         ok_ctrl, k.geen, drempel,
+                                                         CONFIG.get("waarschuwing_txx_C", 3.0))
         else:
             uitslag.update(in_suite_vorm="suite", waarschuwing=False, reden_niet_overnemen="no test stations")
         # the chosen form counts as adopted also when it is 'no correction' (V3) and no correction goes in
@@ -195,6 +215,16 @@ def main():
                                "suite": "suite (ongewijzigd)"}[uitslag["in_suite_vorm"]]
         if uitslag["in_suite_vorm"] == "suite" and not nacht_zone:
             uitslag["in_suite"] = "suite overdag, 's nachts geen correctie (nacht=overal_uit)"
+        # version 1.17: the numbers of the form that actually goes into the suite
+        ingevoerd = {"gekozen": "gekozen", "geen": "ongecorrigeerd",
+                     "suite": "suite" if nacht_zone else "suite_dag"}[uitslag["in_suite_vorm"]]
+        uitslag["ingevoerde_variant"] = ingevoerd
+        if toets:
+            uitslag["abs_txx_toets_ingevoerd"] = (uitslag.get("abs_txx_toets") or {}).get(ingevoerd)
+            uitslag["toets_ingevoerd"] = {"gekozen": uitslag.get("toets_gekozen"),
+                                          "ongecorrigeerd": uitslag.get("toets_ongecorrigeerd"),
+                                          "suite": uitslag.get("toets_suite"),
+                                          "suite_dag": uitslag.get("toets_suite_dag")}[ingevoerd]
         zones[zone] = uitslag
         rijen.append(dict(zone=zone, variant=naam, label=k.label(), **{f"J_{n}": v for n, v in J.items()},
                           oordeel_fase4=uitslag.get("oordeel_fase4"), beter_dan_suite=uitslag.get("beter_dan_suite"),
@@ -207,7 +237,11 @@ def main():
                           mae_toets_suite=(uitslag.get("toets_suite") or {}).get("dagmax_mae"),
                           mae_toets_gekozen=(uitslag.get("toets_gekozen") or {}).get("dagmax_mae"),
                           reden_niet_overnemen=uitslag.get("reden_niet_overnemen"),
-                          in_suite=uitslag.get("in_suite")))
+                          in_suite=uitslag.get("in_suite"),
+                          abs_txx_toets_ingevoerd=uitslag.get("abs_txx_toets_ingevoerd"),
+                          mae_toets_ingevoerd=(uitslag.get("toets_ingevoerd") or {}).get("dagmax_mae"),
+                          oordeel_suite_fase4=uitslag.get("oordeel_suite_fase4"),
+                          **_onz_kolommen(uitslag.get("onzekerheid"))))
         def _m(x):
             return f"{x['dagmax_mae']:.2f}" if x else "-"
         ctrl_txt = {True: "pass", False: "FAIL", None: "no controls"}[ok_ctrl]
@@ -221,7 +255,8 @@ def main():
               + ("; WARNING: ERA5 unreliable on the warmest day" if uitslag.get("waarschuwing") else "")
               + f"\n   adopted: {uitslag.get('overnemen')}"
               + (f" ({uitslag['reden_niet_overnemen']})" if uitslag.get("reden_niet_overnemen") else "")
-              + f"\n   in the suite: {uitslag['in_suite']}")
+              + f"\n   in the suite: {uitslag['in_suite']}"
+              + _onz_tekst(uitslag))
     pd.DataFrame(rijen).round(3).to_csv(res / "fit_per_zone.csv", index=False)
     pd.DataFrame(per_st).round(3).to_csv(res / "toets_per_station.csv", index=False)
     pd.DataFrame(alle).round(3).to_csv(res / "gekozen_per_station.csv", index=False)

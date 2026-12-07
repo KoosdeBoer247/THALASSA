@@ -61,6 +61,7 @@ In Spyder: open the script and press F5, or in the console
 | Step | Script | What | Network |
 |---|---|---|---|
 | 0 | `tests/test_thalassa.py` | end-to-end test with made-up data; checks the core against the suite | none |
+| 0 | `tests/test_besluit.py` | unit test of the adoption rule and the uncertainty numbers (version 1.17) | none |
 | 1 | `01_selectie.py` | objective station selection, fit/test split, world map | NOAA |
 | – | *freeze* | record the checksum of `selectie/thalassa_stations.csv` in `ANALYSIS_PLAN.md` | – |
 | 1c | `10_homogeniteit.py` | homogeneity check: A other station IDs nearby, B change in reporting, C step in station − ERA5 for daily max, min and range (after step 2), D step in station − station for neighbours within 75 km, with the likely cause; flags only | none |
@@ -112,3 +113,5 @@ ECMWF/Copernicus), Natural Earth (public domain), Köppen–Geiger map of Beck e
 (2023, CC BY 4.0).
 
 `12_zonnefase.py` (exploratory, version 1.16): sun phase and day/night factors per zone; see ANALYSIS_PLAN section 6d. Changes no decision.
+
+Version 1.17 (after an independent review): `05_fit.py` also reports the deployed form and the uncertainty per zone; ANALYSIS_PLAN section 5b points 9 and 10 state the limits of the test honestly. The zone rules count as hypotheses until the independent test of section 6d.
