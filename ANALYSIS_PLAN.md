@@ -70,7 +70,7 @@ local solar time); afternoon (12–17 h) and night (0–5 h) MAE; spread = day-t
   not the value expected under B ((k − 1) × trend of the station's P95); B in the opposite case; otherwise undecided.
   GEV mapping fitted on 1951–1990, judged on 1991–2025 (MAE of TXx, 20-year return level, trend).
 
-## 5b. Decisions after the results (versions 1.9–1.13, 5–6 December 2026)
+## 5b. Decisions after the results (versions 1.9–1.15, 5–7 December 2026)
 
 These decisions were taken **after** steps 3–7 had produced their results. They are recorded as such; none of
 them changes a rule, measure, candidate, threshold or zone assignment of section 5, and none changes a number in the
@@ -156,6 +156,26 @@ results.
    with a correction (now Tropen and Subtropen). Cost: the two tropical lake stations lose the benefit of the night
    correction. A finer rule (night term only in stable conditions, clear and calm, in any zone) fits the physics
    better but needs hourly data with the sign of the night error; left for later.
+9. **The warmest day decides what goes into the suite (version 1.15, 7 December 2026).** Author's decision after the
+   1.14 results, with his reason: HESTIA is a heat-warning model, so it must get the daily maxima on hot days right.
+   The adoption rules of points 6 and 7 looked only at the daily-maximum MAE over all days. A check of the mean
+   absolute TXx error per test station (from Appendix A of the 1.14 report; without sign, so that too warm and too
+   cool stations do not cancel) showed that those rules made the warmest day worse in two zones: Mediterraan 1.19 °C
+   with the suite against 2.62 without correction (5 of 8 test stations more than 2 °C too cool without correction,
+   none with the suite), Droog 1.19 against 2.00. Points 6 and 7 are replaced by the decision rule of section 5 of
+   this plan (fixed before the data were fetched), applied against the current suite on the test stations: an option
+   (the chosen form or no correction) replaces the suite only when its mean absolute TXx error is at least
+   `beslis_drempel_C` (0.3 °C) smaller and its daily-maximum MAE is not larger; the chosen form must also pass the
+   inland controls; if both options qualify, the lower absolute TXx error wins. Zones whose best mean absolute TXx
+   error stays above `waarschuwing_txx_C` (3.0 °C, new config key) get a warning that ERA5 is unreliable on the
+   warmest day. Expected on the 1.14 numbers: Tropen the chosen form (2.25 → 1.63); Subtropen the suite (the chosen
+   form is only 0.06 °C better on the warmest day); Mediterraan and Droog the suite; Koude kust no correction
+   (5.91 → 5.55) with a warning; Gematigd the suite. Point 8 (night term only in Gematigd) stays: outside Gematigd
+   the suite is used by day only. Timing, stated plainly: the rule was chosen after all results were known; it uses
+   the plan's own thresholds and measures, and it changes from the current suite only where the change is clearly
+   better on the warmest day and not worse on the daily maximum. `05_fit.py` writes `abs_txx_toets`,
+   `gekozen_txx_beter`, `gekozen_mae_niet_slechter`, `ongecorrigeerd_txx_beter`, `waarschuwing`, `in_suite_vorm` and
+   `in_suite` per zone.
 
 ## 6. Not part of this plan
 
@@ -317,7 +337,7 @@ globe and MRT; the error in the ERA5 radiation itself is not measured. Measures,
 | `02_ophalen.py` | d9d5e768913626e6 (version 1.3) |
 | `03_toets.py` | f663732054999e01 (version 1.4) |
 | `04_diagnose.py` | 7c6e7dfd4222602c (version 1.4) |
-| `05_fit.py` | cccdb236c9c3fbb2 (version 1.13; adoption, fallback, night off outside nachtterm_zones) |
+| `05_fit.py` | 589fbf98aa11675d (version 1.15; the warmest day decides, section 5b point 9) |
 | `06_meren.py` | c920bfda4ddde461 |
 | `07_knmi.py` | 9b990efad54bb310 (version 1.9; at least 15 summers per period, homogenised series marked) |
 | `08_rapport.py` | 80f635e265cd1020 |
@@ -327,7 +347,7 @@ globe and MRT; the error in the ERA5 radiation itself is not measured. Measures,
 | `suite/era5_kustcorrectie.py` | f136a1f501818c4d (version 1.10, suite commit e9bcdf2; params unchanged) |
 | `suite/thermal_env.py` | 6bb9343bcc7d866e (version 1.7, unchanged copy, commit 4c03733) |
 | `tests/test_indices.py` | d2beb98051944fad (version 1.8; empty exclusion list for the fake world) |
-| `thalassa_config.json` | ab9880c752bc0093 (version 1.13; nachtterm_zones) |
+| `thalassa_config.json` | 7286ba493278bae0 (version 1.15; waarschuwing_txx_C) |
 | `tests/test_thalassa.py` | c9a46d0f05c1d75b (version 1.13; check of nacht='overal_uit') |
 | `thalassa/__init__.py` | e3b0c44298fc1c14 |
 | `thalassa/config.py` | 026de5d175b979e2 (version 1.4) |
@@ -336,7 +356,7 @@ globe and MRT; the error in the ERA5 radiation itself is not measured. Measures,
 | `thalassa/maten.py` | d1b0e08d50105a90 (version 1.3) |
 | `thalassa/model.py` | 970ed4c1915b8846 (version 1.13; nacht='overal_uit') |
 | `thalassa/noaa.py` | 03df0b6cbb8a355b |
-| `thalassa/rapport.py` | 7dced76a4d0e713b (version 1.14; clearer table headers) |
+| `thalassa/rapport.py` | 7705c7db0702e3d3 (version 1.15; absolute TXx tables, decision rule, warning) |
 | `thalassa/seizoen.py` | ccd95cc550d15de9 (version 1.3, new) |
 | `tests/test_uitsluiten.py` | 649d54897b718c4f (version 1.8, new) |
 | `thalassa/werk.py` | cf201bcac3543d23 (version 1.8; leaves the dropped stations out) |
@@ -416,3 +436,6 @@ chosen correction get a two-level header (measure above, variant below: "zonder 
 the measures explained in the caption; the form table is split into a result table and an adoption table; Appendix B
 also shows the night error; the column "off at night" shows "at the coast" or "everywhere". No calculation changed;
 only `08_rapport.py` needs to be run again.
+
+Note (version 1.15, 7 December 2026): what goes into the suite is decided on the warmest day, section 5b point 9.
+Fit and chosen forms unchanged. Steps 5 and 8 are run again.

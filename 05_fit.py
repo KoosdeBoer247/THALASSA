@@ -22,7 +22,11 @@ uncorrected ERA5 with the phase-4 rule, and against the current suite
 form must not make them worse than the suite by more than 0.05 C.
 
 Use:  python 05_fit.py --suite C:/pad/thermopoulos
-Adoption ("overnemen" in the parameter file; ANALYSIS_PLAN section 5b point 1,
+What goes into the suite (version 1.15, ANALYSIS_PLAN section 5b point 9):
+the decision rule of the plan against the current suite on the test stations,
+mean absolute TXx error at least 0.3 C smaller and daily-maximum MAE not larger
+(chosen form also passes the inland controls); otherwise the suite stays.
+Earlier rule, replaced: adoption ("overnemen"; ANALYSIS_PLAN section 5b point 1,
 tightened in version 1.11 on 6 December 2026): the suite changes in a zone only
 when, on the test stations, the chosen form (1) has a lower daily-maximum MAE
 than the current suite, (2) has a daily-maximum MAE not higher than uncorrected
@@ -142,42 +146,63 @@ def main():
             c1, c2 = gem(ek, ctrl, model.Keuze()), gem(ek, ctrl, k)
             uitslag.update(controle_suite=c1, controle_gekozen=c2,
                            controle_ok=bool(c2["dagmax_mae"] <= c1["dagmax_mae"] + 0.05))
-        # adoption (ANALYSIS_PLAN section 5b point 1; tightened in version 1.11, decided by the author on
-        # 6 December 2026 after the 1.10 fit had been printed but before its numbers per zone were seen):
-        # better than the suite, not worse than no correction, and the inland controls pass (no controls in the
-        # zone: criterion 3 not tested, reported as such)
-        if toets:
-            uitslag["niet_slechter_dan_ruw"] = bool(r2["dagmax_mae"] <= r0["dagmax_mae"])
+        # what goes into the suite (ANALYSIS_PLAN section 5b point 9, version 1.15, author's decision of
+        # 7 December 2026 after the results were known): HESTIA is a heat-warning model, so the warmest day
+        # decides. The decision rule of the analysis plan (section 5) is applied against the current suite on the
+        # test stations: an option replaces the suite only when its mean absolute TXx error is at least
+        # beslis_drempel_C (0.3 C) smaller AND its daily-maximum MAE is not larger; the chosen form must also pass
+        # the inland controls. If both the chosen form and no correction qualify, the lower absolute TXx error
+        # wins. Zones whose best mean absolute TXx error stays above waarschuwing_txx_C get a warning.
+        drempel = CONFIG["beslis_drempel_C"]
         ok_ctrl = uitslag.get("controle_ok")
-        uitslag["overnemen"] = bool(uitslag.get("beter_dan_suite", False) and uitslag.get("niet_slechter_dan_ruw", False)
-                                    and ok_ctrl is not False)
-        reden = [] if toets else ["no test stations"]
-        if toets and not uitslag.get("beter_dan_suite", False):
-            reden.append("not better than the suite")
-        if toets and not uitslag.get("niet_slechter_dan_ruw", False):
-            reden.append("worse than no correction")
-        if ok_ctrl is False:
-            reden.append("inland controls fail")
-        uitslag["reden_niet_overnemen"] = "; ".join(reden)
         uitslag["controle_getoetst"] = ok_ctrl is not None
-        # fallback (ANALYSIS_PLAN section 5b point 7, author's decision 6 December 2026, after the 1.11 results):
-        # when the chosen form is not adopted, the zone gets the better of the current suite and no correction on
-        # the test stations (lower daily-maximum MAE; a tie keeps the suite)
-        if uitslag["overnemen"]:
-            uitslag["in_suite_vorm"] = "gekozen"
-        elif toets and r0["dagmax_mae"] < r1["dagmax_mae"]:
-            uitslag["in_suite_vorm"] = "geen"
+        if toets:
+            t = pd.DataFrame([r for r in per_st if r["zone"] == zone])
+            atx = t.assign(a=t.txx.abs()).groupby("variant").a.mean().to_dict()
+            uitslag["abs_txx_toets"] = {"ongecorrigeerd": atx.get("ongecorrigeerd"), "suite": atx.get("suite"),
+                                        "gekozen": atx.get("gekozen")}
+            mae = {"ongecorrigeerd": r0["dagmax_mae"], "suite": r1["dagmax_mae"], "gekozen": r2["dagmax_mae"]}
+            kand = {}
+            for opt in ("gekozen", "ongecorrigeerd"):
+                beter_txx = atx[opt] <= atx["suite"] - drempel
+                mae_ok = mae[opt] <= mae["suite"]
+                ctrl_ok = (ok_ctrl is not False) if (opt == "gekozen" and not k.geen) else True
+                uitslag[f"{opt}_txx_beter"] = bool(beter_txx)
+                uitslag[f"{opt}_mae_niet_slechter"] = bool(mae_ok)
+                if beter_txx and mae_ok and ctrl_ok:
+                    kand[opt] = atx[opt]
+            if kand:
+                best = min(kand, key=kand.get)
+                uitslag["in_suite_vorm"] = "geen" if (best == "ongecorrigeerd" or k.geen) else "gekozen"
+            else:
+                uitslag["in_suite_vorm"] = "suite"
+            beste_atx = min(atx[o] for o in ("ongecorrigeerd", "suite", "gekozen"))
+            uitslag["waarschuwing"] = bool(beste_atx > CONFIG.get("waarschuwing_txx_C", 3.0))
+            reden = []
+            if uitslag["in_suite_vorm"] == "suite":
+                if not uitslag["gekozen_txx_beter"]:
+                    reden.append("chosen form not 0.3 C better than the suite on the warmest day")
+                elif not uitslag["gekozen_mae_niet_slechter"]:
+                    reden.append("chosen form worse than the suite on the daily-maximum MAE")
+                elif ok_ctrl is False:
+                    reden.append("inland controls fail")
+            uitslag["reden_niet_overnemen"] = "; ".join(reden)
         else:
-            uitslag["in_suite_vorm"] = "suite"
+            uitslag.update(in_suite_vorm="suite", waarschuwing=False, reden_niet_overnemen="no test stations")
+        # the chosen form counts as adopted also when it is 'no correction' (V3) and no correction goes in
+        uitslag["overnemen"] = uitslag["in_suite_vorm"] == "gekozen" or (k.geen and uitslag["in_suite_vorm"] == "geen")
         uitslag["in_suite"] = {"gekozen": uitslag["label"], "geen": "geen correctie",
                                "suite": "suite (ongewijzigd)"}[uitslag["in_suite_vorm"]]
         if uitslag["in_suite_vorm"] == "suite" and not nacht_zone:
-            uitslag["in_suite"] = "suite, 's nachts geen correctie (nacht=overal_uit)"
+            uitslag["in_suite"] = "suite overdag, 's nachts geen correctie (nacht=overal_uit)"
         zones[zone] = uitslag
         rijen.append(dict(zone=zone, variant=naam, label=k.label(), **{f"J_{n}": v for n, v in J.items()},
                           oordeel_fase4=uitslag.get("oordeel_fase4"), beter_dan_suite=uitslag.get("beter_dan_suite"),
-                          niet_slechter_dan_ruw=uitslag.get("niet_slechter_dan_ruw"),
                           controle_ok=uitslag.get("controle_ok"), overnemen=uitslag.get("overnemen"),
+                          abs_txx_toets_ruw=(uitslag.get("abs_txx_toets") or {}).get("ongecorrigeerd"),
+                          abs_txx_toets_suite=(uitslag.get("abs_txx_toets") or {}).get("suite"),
+                          abs_txx_toets_gekozen=(uitslag.get("abs_txx_toets") or {}).get("gekozen"),
+                          waarschuwing=uitslag.get("waarschuwing"),
                           mae_toets_ruw=(uitslag.get("toets_ongecorrigeerd") or {}).get("dagmax_mae"),
                           mae_toets_suite=(uitslag.get("toets_suite") or {}).get("dagmax_mae"),
                           mae_toets_gekozen=(uitslag.get("toets_gekozen") or {}).get("dagmax_mae"),
@@ -186,9 +211,15 @@ def main():
         def _m(x):
             return f"{x['dagmax_mae']:.2f}" if x else "-"
         ctrl_txt = {True: "pass", False: "FAIL", None: "no controls"}[ok_ctrl]
-        print(f"{zone}: {naam} ({k.label()})\n   test MAE raw {_m(uitslag.get('toets_ongecorrigeerd'))} / suite "
-              f"{_m(uitslag.get('toets_suite'))} / chosen {_m(uitslag.get('toets_gekozen'))}; phase-4: "
-              f"{uitslag.get('oordeel_fase4')}; inland controls: {ctrl_txt}\n   adopted: {uitslag.get('overnemen')}"
+        a = uitslag.get("abs_txx_toets") or {}
+
+        def _a(v):
+            return f"{a[v]:.2f}" if a.get(v) is not None else "-"
+        print(f"{zone}: {naam} ({k.label()})\n   test |TXx| raw {_a('ongecorrigeerd')} / suite {_a('suite')} / chosen "
+              f"{_a('gekozen')}; MAE raw {_m(uitslag.get('toets_ongecorrigeerd'))} / suite "
+              f"{_m(uitslag.get('toets_suite'))} / chosen {_m(uitslag.get('toets_gekozen'))}; inland controls: {ctrl_txt}"
+              + ("; WARNING: ERA5 unreliable on the warmest day" if uitslag.get("waarschuwing") else "")
+              + f"\n   adopted: {uitslag.get('overnemen')}"
               + (f" ({uitslag['reden_niet_overnemen']})" if uitslag.get("reden_niet_overnemen") else "")
               + f"\n   in the suite: {uitslag['in_suite']}")
     pd.DataFrame(rijen).round(3).to_csv(res / "fit_per_zone.csv", index=False)

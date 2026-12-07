@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.15 – 7 December 2026
+- What goes into the suite is decided on the warmest day (author's decision; `ANALYSIS_PLAN.md` section 5b point 9):
+  HESTIA is a heat-warning model. The plan's decision rule is applied against the current suite on the test stations:
+  an option (chosen form or no correction) replaces the suite only when its mean absolute TXx error is at least 0.3 °C
+  smaller and its daily-maximum MAE not larger (chosen form also passes the inland controls). Replaces the MAE-only
+  adoption rule and the fallback of 1.11/1.12, which made the warmest day worse in Mediterraan and Droog. Zones whose
+  best mean absolute TXx error stays above 3 °C get a warning (`waarschuwing_txx_C`).
+- `05_fit.py`: mean absolute TXx error per option on the test stations (`abs_txx_toets`), the decision per criterion,
+  `waarschuwing`; the log prints |TXx| and MAE for raw, suite and chosen form.
+- `thalassa/rapport.py`: result table with the absolute warmest-day error of all three options; decision table with
+  the criteria, "in the suite" and the warning; summary per zone leads with what goes into the suite; new
+  conclusions on the warmest day and the night term; warning zones under the consequences; appendix headings name
+  what goes into the suite.
+- Run again: `05_fit.py`, `08_rapport.py`.
+
 ## 1.14 – 6 December 2026
 - Report: clearer column names (author's remark that the three TXx columns were unclear). Tables with errors without,
   with the current and with the chosen correction get a two-level header: the measure on top ("Error warmest day

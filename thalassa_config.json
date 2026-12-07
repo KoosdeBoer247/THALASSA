@@ -129,5 +129,7 @@
   "nachtterm_zones": [
     "Gematigd"
   ],
-  "_note_nachtterm_zones": "Version 1.13 (ANALYSIS_PLAN 5b point 8): only in these zones does the suite keep its night correction (the Dutch night term of f_land, a correction for the stable night boundary layer). Elsewhere every correction is off at night (nacht='overal_uit'). The Netherlands are unchanged."
+  "_note_nachtterm_zones": "Version 1.13 (ANALYSIS_PLAN 5b point 8): only in these zones does the suite keep its night correction (the Dutch night term of f_land, a correction for the stable night boundary layer). Elsewhere every correction is off at night (nacht='overal_uit'). The Netherlands are unchanged.",
+  "waarschuwing_txx_C": 3.0,
+  "_note_waarschuwing_txx_C": "Version 1.15 (ANALYSIS_PLAN 5b point 9): a zone whose best mean absolute TXx error on the test stations (without, current suite or chosen form) stays above this value gets a warning that ERA5 is unreliable on the warmest day there."
 }

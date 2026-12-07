@@ -376,22 +376,22 @@ def maak(werk: Path, taal: str, uit: Path):
                   "The rules for selection, measures, candidates and decisions were fixed, with checksums, before the data "
                   "were fetched (29 November 2026). Two additions came later, but before the analysis (step 3): the "
                   "homogeneity rule (2 December) and the exploratory comparison of heat-stress indices (3 December)."),
-                L("Overname in de suite: per zone alleen als de gekozen vorm op de toetsstations (1) een kleinere MAE van "
-                  "het dagmaximum heeft dan de huidige suite, (2) geen grotere MAE heeft dan ERA5 zonder correctie, en "
-                  "(3) de binnenlandcontrole haalt waar de zone controles heeft; anders blijft de suite. Het analyseplan "
-                  "regelde dit niet. Het principe is vastgelegd op 5 december 2026, nadat de uitkomsten bekend waren, en "
-                  "op 6 december aangescherpt met (2) en (3), na de keuze per zone maar vóór het bekijken van de getallen "
-                  "per zone. Wordt de gekozen vorm niet overgenomen, dan krijgt de zone de beste van de huidige suite en "
-                  "geen correctie op de toetsstations. Dat besluit (6 december) is genomen nadat de uitkomsten bekend "
-                  "waren; voor zo’n zone is de toets daardoor niet meer onafhankelijk.",
-                  "Adoption in the suite: per zone only when the chosen form, on the test stations, (1) has a lower "
-                  "daily-maximum MAE than the current suite, (2) has no higher MAE than uncorrected ERA5, and (3) passes "
-                  "the inland-control rule where the zone has controls; otherwise the suite stays. The analysis plan did "
-                  "not cover this. The principle was fixed on 5 December 2026, after the results were known, and tightened "
-                  "with (2) and (3) on 6 December, after the choice per zone but before the numbers per zone were seen. "
-                  "When the chosen form is not adopted, the zone gets the better of the current suite and no correction on "
-                  "the test stations. That decision (6 December) was taken after the results were known; for such a zone "
-                  "the test is therefore no longer independent.")):
+                L("Wat in de suite komt: HESTIA is een hittewaarschuwingsmodel, dus de warmste dag beslist. Per zone wordt de "
+                  "beslisregel van het analyseplan toegepast tegenover de huidige suite, op de toetsstations: een optie "
+                  "(de gekozen vorm of geen correctie) vervangt de suite alleen als de gemiddelde absolute fout op de "
+                  "warmste dag (|TXx|) minstens 0,3 °C kleiner is én de MAE van het dagmaximum niet groter; de gekozen vorm "
+                  "moet ook de binnenlandcontrole halen. Anders blijft de suite. Zones waar ook de beste optie op de "
+                  "warmste dag gemiddeld meer dan 3 °C naast zit, krijgen een waarschuwing. Deze regel is vastgelegd op "
+                  "7 december 2026, nadat de uitkomsten bekend waren; hij vervangt een eerdere regel die alleen naar de MAE "
+                  "over alle dagen keek en daardoor in twee zones de warmste dag slechter maakte.",
+                  "What goes into the suite: HESTIA is a heat-warning model, so the warmest day decides. Per zone the "
+                  "decision rule of the analysis plan is applied against the current suite, on the test stations: an option "
+                  "(the chosen form or no correction) replaces the suite only when the mean absolute error on the warmest "
+                  "day (|TXx|) is at least 0.3 °C smaller and the daily-maximum MAE is not larger; the chosen form must also "
+                  "pass the inland controls. Otherwise the suite stays. Zones where even the best option is on average more "
+                  "than 3 °C off on the warmest day get a warning. This rule was fixed on 7 December 2026, after the results "
+                  "were known; it replaces an earlier rule that looked only at the MAE over all days and therefore made the "
+                  "warmest day worse in two zones.")):
         punt(zin)
 
     # -------------------------------------------------------- homogeneity
@@ -536,27 +536,35 @@ def maak(werk: Path, taal: str, uit: Path):
         ja, nee = L("ja", "yes"), L("nee", "no")
         rij_a, rij_b = [], []
         for zone, u in b.factoren["zones"].items():
+            a = u.get("abs_txx_toets") or {}
             tg, ts, t0 = u.get("toets_gekozen", {}), u.get("toets_suite", {}), u.get("toets_ongecorrigeerd", {})
-            over = u.get("overnemen", u.get("beter_dan_suite"))
-            rij_a.append([z(zone, taal), u["variant"], u["n_fit"], u["n_toets"], f2(t0.get("txx")), f2(tg.get("txx")),
-                          g2(t0.get("dagmax_mae")), g2(ts.get("dagmax_mae")), g2(tg.get("dagmax_mae"))])
-            rij_b.append([z(zone, taal), vorm_tekst(u, taal), ja if u.get("beter_dan_suite") else nee,
-                          ja if u.get("niet_slechter_dan_ruw", tg.get("dagmax_mae", 9) <= t0.get("dagmax_mae", 0)) else nee,
-                          {True: ja, False: nee, None: "–"}[u.get("controle_ok")], ja if over else nee,
-                          L("de gekozen vorm", "the chosen form") if in_suite(u) == "gekozen" else in_suite_tekst(u, taal)])
+            rij_a.append([z(zone, taal), u["variant"], u["n_fit"], u["n_toets"], g2(a.get("ongecorrigeerd")),
+                          g2(a.get("suite")), g2(a.get("gekozen")), g2(t0.get("dagmax_mae")), g2(ts.get("dagmax_mae")),
+                          g2(tg.get("dagmax_mae"))])
+            jn = lambda v: "–" if v is None else (ja if v else nee)
+            rij_b.append([z(zone, taal), vorm_tekst(u, taal), jn(u.get("gekozen_txx_beter")),
+                          jn(u.get("gekozen_mae_niet_slechter")), {True: ja, False: nee, None: "–"}[u.get("controle_ok")],
+                          jn(u.get("ongecorrigeerd_txx_beter")), in_suite_tekst(u, taal),
+                          ja if u.get("waarschuwing") else nee])
         p(L("Uitkomst op de toetsstations:", "Result on the test stations:"))
         tabel([L("Zone", "Zone"), L("Vorm", "Form"), "fit", L("toets", "test"), L("zonder", "without"),
-               L("gekozen vorm", "chosen form"), L("zonder", "without"), L("huidige suite", "current suite"),
-               L("gekozen vorm", "chosen form")], rij_a,
-              groepen=[("", 2), (L("Stations", "Stations"), 2), (L("Fout warmste dag (TXx)", "Error warmest day (TXx)"), 2),
+               L("huidige suite", "current suite"), L("gekozen vorm", "chosen form"), L("zonder", "without"),
+               L("huidige suite", "current suite"), L("gekozen vorm", "chosen form")], rij_a,
+              groepen=[("", 2), (L("Stations", "Stations"), 2),
+                       (L("Absolute fout warmste dag (|TXx|)", "Absolute error warmest day (|TXx|)"), 3),
                        (L("Fout dagmaximum (MAE)", "Error daily maximum (MAE)"), 3)],
-              breedtes=[2.6, 1.5, 1.0, 1.2, 1.7, 1.9, 1.7, 1.9, 1.9])
-        p(L("Overnameregel en wat in de suite komt:", "Adoption rule and what goes into the suite:"))
-        tabel([L("Zone", "Zone"), L("Gekozen vorm", "Chosen form"), L("beter dan suite", "better than suite"),
-               L("niet slechter dan zonder", "not worse than without"), L("controle", "controls"),
-               L("overgenomen", "adopted"), L("In de suite", "In the suite")], rij_b,
-              groepen=[("", 2), (L("Overnameregel", "Adoption rule"), 4), ("", 1)],
-              breedtes=[2.2, 3.6, 1.6, 1.8, 1.7, 2.2, 3.0])
+              breedtes=[2.4, 1.3, 0.9, 1.1, 1.5, 1.7, 1.7, 1.5, 1.7, 1.7])
+        p(L("|TXx|: per toetsstation de absolute fout op de warmste dag, gemiddeld over de stations (zonder plus- en "
+            "minteken, zodat te warme en te koele stations niet tegen elkaar wegvallen).",
+            "|TXx|: per test station the absolute error on the warmest day, averaged over the stations (without sign, so "
+            "that too warm and too cool stations do not cancel)."), cursief=True)
+        p(L("Beslisregel en wat in de suite komt:", "Decision rule and what goes into the suite:"))
+        tabel([L("Zone", "Zone"), L("Gekozen vorm", "Chosen form"), L("≥ 0,3 °C beter op warmste dag", "≥ 0.3 °C better on warmest day"),
+               L("MAE niet slechter", "MAE not worse"), L("controle", "controls"),
+               L("geen correctie ≥ 0,3 °C beter", "no correction ≥ 0.3 °C better"), L("In de suite", "In the suite"),
+               L("Waarschuwing", "Warning")], rij_b,
+              groepen=[("", 2), (L("Gekozen vorm tegen de suite", "Chosen form against the suite"), 3), ("", 1), ("", 1), ("", 1)],
+              breedtes=[2.1, 3.4, 1.7, 1.5, 1.5, 1.8, 2.7, 1.6])
         p(L("Alle getallen voor de toetsstations, die niet meetelden bij de keuze. 'Geen correctie' is gelijk aan ERA5 "
             "zonder correctie; daar zegt de vergelijking met de suite het meest.",
             "All numbers for the test stations, which played no part in the choice. 'No correction' equals uncorrected "
@@ -884,6 +892,8 @@ def in_suite_tekst(u, taal):
         return vorm_tekst(u, taal)
     if v == "geen":
         return "geen correctie" if nl else "no correction"
+    if "overal_uit" in str(u.get("in_suite", "")):
+        return "huidige suite overdag, ’s nachts geen correctie" if nl else "current suite by day, no correction at night"
     return "huidige suite" if nl else "current suite"
 
 
@@ -918,17 +928,24 @@ def samenvatting(b: Bron, taal):
                     f"coastal correction {ks*100:.0f}%."))
     if b.factoren is not None:
         for zone, u in b.factoren["zones"].items():
+            a = u.get("abs_txx_toets") or {}
             tg, ts, t0 = u.get("toets_gekozen", {}), u.get("toets_suite", {}), u.get("toets_ongecorrigeerd", {})
-            over = u.get("overnemen", u.get("beter_dan_suite"))
-            uit.append((f"{zone}: {vorm_tekst(u, taal)}. Op de toetsstations MAE {g2(tg.get('dagmax_mae'))} °C, tegen "
-                        f"{g2(ts.get('dagmax_mae'))} met de suite en {g2(t0.get('dagmax_mae'))} zonder correctie. "
-                        f"{'Overgenomen.' if over else 'Niet overgenomen; in de suite: ' + in_suite_tekst(u, taal) + '.'}"
-                        + (f" ({_reden_nl(u.get('reden_niet_overnemen'))})" if not over and u.get('reden_niet_overnemen')
-                           else "") if nl else
-                        f"{ZONE_EN.get(zone, zone)}: {vorm_tekst(u, taal)}. On the test stations MAE "
-                        f"{g2(tg.get('dagmax_mae'))} °C, against {g2(ts.get('dagmax_mae'))} with the suite and "
-                        f"{g2(t0.get('dagmax_mae'))} without correction. {'Adopted.' if over else 'Not adopted; in the suite: ' + in_suite_tekst(u, taal) + '.'}"
-                        + (f" ({u.get('reden_niet_overnemen')})" if not over and u.get('reden_niet_overnemen') else "")))
+            w = u.get("waarschuwing")
+            uit.append((f"{zone} – in de suite: {in_suite_tekst(u, taal)}. Op de toetsstations is de gemiddelde absolute fout op "
+                        f"de warmste dag {g2(a.get('ongecorrigeerd'))} °C zonder correctie, {g2(a.get('suite'))} met de suite "
+                        f"en {g2(a.get('gekozen'))} met de gekozen vorm ({vorm_tekst(u, taal)}); MAE van het dagmaximum "
+                        f"{g2(t0.get('dagmax_mae'))}, {g2(ts.get('dagmax_mae'))} en {g2(tg.get('dagmax_mae'))}."
+                        + (" Waarschuwing: ERA5 is hier op de warmste dag onbetrouwbaar." if w else "") if nl else
+                        f"{ZONE_EN.get(zone, zone)} – in the suite: {in_suite_tekst(u, taal)}. On the test stations the mean "
+                        f"absolute error on the warmest day is {g2(a.get('ongecorrigeerd'))} °C without correction, "
+                        f"{g2(a.get('suite'))} with the suite and {g2(a.get('gekozen'))} with the chosen form "
+                        f"({vorm_tekst(u, taal)}); daily-maximum MAE {g2(t0.get('dagmax_mae'))}, {g2(ts.get('dagmax_mae'))} "
+                        f"and {g2(tg.get('dagmax_mae'))}."
+                        + (" Warning: ERA5 is unreliable on the warmest day here." if w else "")))
+        uit.append(("Buiten de zone Gematigd staat elke correctie ’s nachts uit: de Nederlandse nachtterm maakt de nachtfout "
+                    "daar bij de meeste stations groter, het sterkst in de tropen." if nl else
+                    "Outside the temperate zone every correction is off at night: the Dutch night term makes the night "
+                    "error larger at most stations there, most of all in the tropics."))
     if b.meren is not None:
         g = b.meren.groupby("variant").mean(numeric_only=True)
         met = [i for i in g.index if "met meren" in str(i)]
@@ -981,25 +998,24 @@ def gevolgen(b: Bron, taal):
          "ratio can come out too high at the coast; the suite's text that calls it 'robust' deserves this caveat."),
     ]
     if b.factoren is not None:
-        terug = [z_ for z_, u in b.factoren["zones"].items() if in_suite(u) == "geen" and not u.get("overnemen")]
-        if terug:
-            uit.append((f"Zonder correctie na terugval: {', '.join(terug)}. De gekozen vorm haalde de overnameregel niet, en "
-                        "de huidige suite was op de toetsstations slechter dan geen correctie. Die keuze is op de "
-                        "toetsstations zelf gemaakt, dus de toets is hier niet onafhankelijk; een controle met andere "
-                        "stations is nodig vóór de inbouw." if nl else
-                        f"No correction after fallback: {', '.join(ZONE_EN.get(x, x) for x in terug)}. The chosen form did "
-                        "not pass the adoption rule, and the current suite was worse than no correction on the test "
-                        "stations. That choice was made on the test stations themselves, so the test is not independent "
-                        "here; a check with other stations is needed before building it in."))
-        klein = [z_ for z_, u in b.factoren["zones"].items() if u.get("overnemen") and u.get("toets_suite")
-                 and u.get("toets_gekozen") and u["toets_suite"]["dagmax_mae"] - u["toets_gekozen"]["dagmax_mae"] < 0.05]
-        if klein:
-            uit.append((f"Overgenomen met een verwaarloosbaar verschil met de suite (minder dan 0,05 °C MAE): "
-                        f"{', '.join(klein)}. Daar is de nieuwe vorm in de praktijk even goed als de suite, niet beter."
-                        if nl else
-                        f"Adopted with a negligible difference from the suite (less than 0.05 °C MAE): "
-                        f"{', '.join(ZONE_EN.get(x, x) for x in klein)}. There the new form is in practice as good as the "
-                        "suite, not better."))
+        waar = [z_ for z_, u in b.factoren["zones"].items() if u.get("waarschuwing")]
+        if waar:
+            uit.append((f"Waarschuwing nodig in: {', '.join(waar)}. Daar zit ook de beste optie op de warmste dag gemiddeld meer "
+                        "dan 3 °C naast; HESTIA moet daar melden dat ERA5 voor hitte onbetrouwbaar is." if nl else
+                        f"Warning needed in: {', '.join(ZONE_EN.get(x, x) for x in waar)}. There even the best option is on "
+                        "average more than 3 °C off on the warmest day; HESTIA must report there that ERA5 is unreliable "
+                        "for heat."))
+        dubbel = [z_ for z_, u in b.factoren["zones"].items() if in_suite(u) == "suite" and u.get("toets_suite")
+                  and u.get("toets_ongecorrigeerd") and (u.get("abs_txx_toets") or {}).get("suite") is not None
+                  and u["toets_suite"]["dagmax_mae"] > u["toets_ongecorrigeerd"]["dagmax_mae"]
+                  and u["abs_txx_toets"]["suite"] < u["abs_txx_toets"]["ongecorrigeerd"]]
+        if dubbel:
+            uit.append((f"In {', '.join(dubbel)} maakt de huidige suite gewone dagen te warm (hogere MAE dan zonder correctie), "
+                        "maar zit hij op de warmste dag dichter bij de meting. Voor een hittewaarschuwing weegt de warmste dag "
+                        "zwaarder; daarom blijft daar de suite." if nl else
+                        f"In {', '.join(ZONE_EN.get(x, x) for x in dubbel)} the current suite makes ordinary days too warm "
+                        "(higher MAE than without correction), but on the warmest day it is closer to the observation. For a "
+                        "heat warning the warmest day weighs more; that is why the suite stays there."))
     if b.knmi is not None and len(b.knmi):
         if (b.knmi.qm_mae < b.knmi.ruw_mae).mean() >= 0.5:
             uit.append("GEV-quantile mapping met een KNMI-station verbetert de jaarmaxima van ERA5; geschikt als optie voor "
@@ -1020,13 +1036,29 @@ def conclusies(b: Bron, taal):
         geen = [z_ for z_, u in zs if in_suite(u) == "geen" or (in_suite(u) == "gekozen" and u.get("keuze", {}).get("geen"))]
         over = [z_ for z_, u in zs if in_suite(u) == "gekozen" and not u.get("keuze", {}).get("geen")]
         niet = [z_ for z_, u in zs if in_suite(u) == "suite"]
+        waar = [z_ for z_, u in zs if u.get("waarschuwing")]
         uit.append((f"De Nederlandse correctie past niet overal: de vorm verschilt per klimaatzone. Een nieuwe vorm in: "
                     f"{', '.join(over) or 'geen zone'}; geen correctie in: {', '.join(geen) or 'geen zone'}. De huidige "
-                    f"suite blijft in: {', '.join(niet) or 'geen zone'}." if nl else
+                    f"suite blijft in: {', '.join(niet) or 'geen zone'} (buiten Gematigd alleen overdag)." if nl else
                     f"The Dutch correction does not fit everywhere: the form differs per climate zone. A new form in: "
                     f"{', '.join(ZONE_EN.get(x, x) for x in over) or 'no zone'}; no correction in: "
                     f"{', '.join(ZONE_EN.get(x, x) for x in geen) or 'no zone'}. The current suite stays in: "
-                    f"{', '.join(ZONE_EN.get(x, x) for x in niet) or 'no zone'}."))
+                    f"{', '.join(ZONE_EN.get(x, x) for x in niet) or 'no zone'} (outside the temperate zone by day only)."))
+        uit.append(("Voor een hittewaarschuwing beslist de warmste dag. Een correctie die gewone dagen beter maakt, kan de "
+                    "warmste dag slechter maken; daarom is per zone gekozen op de absolute fout op de warmste dag, met de MAE "
+                    "als tweede voorwaarde." if nl else
+                    "For a heat warning the warmest day decides. A correction that improves ordinary days can make the "
+                    "warmest day worse; therefore the choice per zone was made on the absolute error on the warmest day, "
+                    "with the MAE as second condition."))
+        uit.append(("De Nederlandse nachtterm corrigeert een fout die vooral boven open grasland op heldere, windstille "
+                    "nachten optreedt; buiten het gematigde klimaat maakt hij de nacht meestal slechter en staat hij uit."
+                    if nl else
+                    "The Dutch night term corrects an error that occurs mainly over open grassland on clear, calm nights; "
+                    "outside the temperate climate it usually makes the night worse and is switched off."))
+        if waar:
+            uit.append((f"In {', '.join(waar)} is ERA5 op de warmste dag met of zonder correctie onbetrouwbaar." if nl else
+                        f"In {', '.join(ZONE_EN.get(x, x) for x in waar)} ERA5 is unreliable on the warmest day, with or "
+                        "without correction."))
     if b.diag is not None:
         uit.append(("Waar de correctie misgaat, ligt de oorzaak in de referentie: de landcellen zijn in droge, mediterrane en "
                     "koude-kustzones 's middags warmer dan het kuststation." if nl else
@@ -1080,9 +1112,9 @@ def bijlagen(d, b: Bron, taal, werk: Path, kop, p, tabel, figuur, groot):
             u = (b.factoren or {}).get("zones", {}).get(zone, {})
             over = u.get("overnemen", u.get("beter_dan_suite"))
             kop(f"{z(zone, taal)}: {vorm_tekst(u, taal) if u else '–'}"
-                + ((L(" (overgenomen)", " (adopted)") if over else
-                    L(f" (niet overgenomen; in de suite: {in_suite_tekst(u, taal)})",
-                      f" (not adopted; in the suite: {in_suite_tekst(u, taal)})")) if u else ""), 2)
+                + ((L(" (in de suite)", " (in the suite)") if in_suite(u) == "gekozen" else
+                    L(f" (in de suite: {in_suite_tekst(u, taal)})", f" (in the suite: {in_suite_tekst(u, taal)})"))
+                   if u else ""), 2)
             sel = w[(w.zone == zone) & (w.type != "meer")].sort_values(["type", "icao"])
             rijen = [[r.icao, str(b.namen.get(r.icao, ""))[:24].title(), r.type, str(r.rol).split(" ")[0],
                       f2(r.txx_ruw), f2(r.txx_suite), f2(r.get("txx_nieuw")),
